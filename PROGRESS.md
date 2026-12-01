@@ -263,3 +263,15 @@ draw fail with MathOverflow. Spec only refuses `<= 0`. Option for later: an uppe
   socho: dusre pool ka, attacker ka apna, galat mint ka, galat program ka, kisi aur ka. Har ek ko bhej ke dekho ke
   sahi error aaye aur KUCH na badle. Phir mutation: check hata ke dekho ke test fail hota hai; agar nahi hota, test
   kuch prove nahi kar raha.
+
+#### Independent review (fresh subagent, inputs: docs/SPEC.md + program diff only, read-only)
+- No critical or high finding. Every REQ in the diff matches its condition, boundary and code. Pool USDC leaves only
+  by draw (to the loan's borrower) or withdraw (to the share holder). Scope items it could not see (error order,
+  constants, seed strings, field types, arg order) checked by hand: all correct.
+- Findings for your decision: B1 (medium) just-in-time fee capture: deposit big, repay, withdraw; with V 1,000,
+  S 1,000 and a fee of 10, the depositor of 100,000 takes 9 of the 10 (checked by hand, no PoC test yet). B2 loss
+  dodging before a write-off. B3 evidence hash not bound to the borrower. A1 F5: other pool's share mint / vault give
+  2012, not 6016. Low / info: B4 deposit overflow after a near-total write-off, B6 mint freeze authority, B7 two
+  wallets of one person, B8 rent of loans never returned.
+
+#### JUDGE (2 Dec 2026): spec 81/81, verify 27/27. Open risks listed in the chat; ship / fix / escalate is your call.
