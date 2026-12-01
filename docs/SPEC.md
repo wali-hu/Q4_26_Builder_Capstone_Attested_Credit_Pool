@@ -467,6 +467,12 @@ Each rule also gets one deterministic case so a failure points at one line:
 - F5 approved with a condition: Day 7 adds, for every instruction that takes a pool-bound account, a test passing the
   other pool's pool / loan / attestation account; it must fail with 6016 WrongPool.
 - F6, F7, F9 accepted as written. F8 goes into the README.
+- F10 (2 Dec 2026, approved by the project owner): the fuzz **harness** changed, the rules did not. Only two parts of
+  `rules_fuzz_two_pools` changed: (1) loan choice: 50% pure random (one of the 6 newest loans, any state, as before),
+  50% steered to a loan where the action can succeed (attest a Requested loan; approve / draw a loan with a fresh
+  attestation and LTV in range; repay an even-numbered loan; write off an odd-numbered overdue loan); (2) warp: up to
+  5 days, or 91 days while an odd-numbered ("defaulting") loan is drawn. Every rule check and the coverage check are
+  byte-for-byte unchanged. Reason: with the old choice, no seed tried reached a write-off in 400 steps (rules held).
 
 ## Flags (as raised)
 

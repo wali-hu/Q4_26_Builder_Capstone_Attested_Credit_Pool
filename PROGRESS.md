@@ -175,3 +175,32 @@ Every remaining failure after an IX is checked to be a later IX's `todo!()` stub
   - Sirf pool ka admin (`has_one = admin @ NotAdmin`), sirf Drawn loan (warna LoanNotDrawn), aur sirf due date
     ke BAAD: `now > due_at` (due wala second borrower ka hai, F3).
   - Write-off ke baad borrower repay nahi kar sakta (REQ-79, InvalidLoanStatus): final status.
+
+#### Fuzz harness steered (decision F10, your OK): all 81 spec tests pass
+- Changed in `tests/spec/fuzz.rs`: only the loan choice (50% random kept, 50% steered) and the warp. Rule checks and
+  coverage check byte-for-byte unchanged (diff = 2 hunks; checked by comparing the file outside those parts).
+- Seeds, 400 steps each (`FUZZ_SEED=<n> cargo test --test spec rules_fuzz`), successful draws / repays / write-offs:
+
+| Seed | Result | Draw | Repay | WriteOff |
+|---|---|---|---|---|
+| default (0xC0FFEE11) | pass | 7 | 5 | 1 |
+| 1 | pass | 6 | 3 | 2 |
+| 2 | pass | 9 | 6 | 3 |
+| 7 | pass | 8 | 4 | 4 |
+| 8 | pass | 6 | 4 | 2 |
+| 42 | pass | 5 | 2 | 2 |
+| 77 | pass | 7 | 4 | 2 |
+| 99 | pass | 7 | 3 | 3 |
+| 555 | pass | 10 | 7 | 2 |
+| 2026 | pass | 4 | 2 | 2 |
+| 2718 | pass | 8 | 5 | 3 |
+| 4242 | pass | 6 | 2 | 4 |
+| 31337 | pass | 5 | 2 | 2 |
+| 1000001 | pass | 3 | 1 | 1 |
+| 12345 | **fail** (coverage only: WriteOff 0; no rule broke) | 9 | 7 | 0 |
+
+- Full suite after the change: `cargo test --test spec`: 81 passed, 0 failed.
+- Class mein kaise samjhana hai: fuzz random actions bhejta hai aur har step ke baad saare rules check karta hai.
+  Agar random choice kabhi flow ke aakhir tak (draw, repay, write-off) pohanchti hi nahi, to rules "pass" hone ka
+  koi matlab nahi: wo code kabhi chala hi nahi. Is liye aadhi choices aise loan pe jati hain jahan action kamyab ho
+  sakta hai; aadhi abhi bhi bilkul random. Rules ko haath nahi lagaya.

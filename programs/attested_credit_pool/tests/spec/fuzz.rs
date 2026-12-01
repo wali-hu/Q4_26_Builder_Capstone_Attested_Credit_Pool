@@ -138,7 +138,36 @@ fn rules_fuzz_two_pools() {
         let mut foreign = false;
         if loan_action {
             let n = loans.len() as u64;
-            let idx = (n - 1 - r.below(n.min(6))) as usize;
+            // Loan choice (changed 2 Dec 2026 with approval; the rule checks are unchanged).
+            // 50%: pure random, one of the 6 most recent loans in any state (as before).
+            // 50%: steered, a loan in a state where this action can succeed, so every run reaches
+            // the whole flow (attest, approve, draw, repay, write-off). The program still decides.
+            let now = w.now();
+            let ready: Vec<usize> = (0..loans.len())
+                .filter(|&k| {
+                    let l = w.loan_state(&loans[k].key);
+                    let ps = w.pool_state(&pools[loans[k].pool].keys);
+                    // an attested loan that could still be drawn: fresh attestation, LTV within the limit
+                    let drawable = l.status == LoanStatus::Attested
+                        && now - l.attested_at <= ps.max_attestation_age_secs
+                        && (l.amount as u128) * 10_000
+                            <= (l.collateral_value as u128) * (ps.max_ltv_bps as u128);
+                    match act {
+                        Act::Attest => l.status == LoanStatus::Requested,
+                        Act::Approve => drawable && l.approval_count < ps.threshold,
+                        Act::Draw => drawable && l.approval_count >= ps.threshold && ps.idle_usdc >= l.amount,
+                        // even-numbered loans belong to borrowers who repay (late or not); odd-numbered
+                        // loans default and are left for the write-off once overdue
+                        Act::Repay => l.status == LoanStatus::Drawn && k % 2 == 0,
+                        _ => l.status == LoanStatus::Drawn && now > l.due_at && k % 2 == 1,
+                    }
+                })
+                .collect();
+            let idx = if !ready.is_empty() && r.chance(50) {
+                ready[r.below(ready.len() as u64) as usize]
+            } else {
+                (n - 1 - r.below(n.min(6))) as usize
+            };
             li = Some(idx);
             foreign = r.chance(10);
             i = if foreign { 1 - loans[idx].pool } else { loans[idx].pool };
@@ -302,7 +331,13 @@ fn rules_fuzz_two_pools() {
                 res
             }
             Act::Warp => {
-                let dt = r.below(20 * DAY as u64) as i64;
+                // warp (changed 2 Dec 2026 with approval): short steps of up to 5 days keep
+                // attestations fresh long enough to be drawn; when a defaulting borrower (odd-numbered
+                // loan, see the loan choice) has a drawn loan, the warp jumps past a whole 90-day loan
+                // term so that write-offs can happen
+                let defaulter_drawn = (0..loans.len())
+                    .any(|k| k % 2 == 1 && w.loan_state(&loans[k].key).status == LoanStatus::Drawn);
+                let dt = if defaulter_drawn { 91 * DAY } else { r.below(5 * DAY as u64) as i64 };
                 w.warp(dt);
                 Ok(())
             }

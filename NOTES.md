@@ -39,3 +39,15 @@ live cluster go here, each with how it was checked.
   req_61 passing.
 - `anchor build --no-idl` after a small change: 4 to 10 s; `cargo test --test spec` (81 tests): about 35 s
   incremental, tests themselves 17 to 30 s.
+
+## 2 Dec 2026 (fuzz harness steering, approved)
+
+- A random-sequence fuzz with a "must reach every action" check can fail for reasons that have nothing to do with the
+  program: here loans need attest -> 2 approvals -> draw within 30 days and a write-off needs 90 days, while actions
+  picked one of the 6 newest loans (mostly still Requested). Error-code histograms of the failing runs showed only
+  correct refusals. Fix: steer half of the loan choices to loans where the action can succeed and make time jumps
+  match the flow; keep half purely random and leave the rule checks untouched (decision F10 in docs/SPEC.md).
+- Seed caveat: the harness uses `Rng(seed | 1)`, so seeds 2 and 3 (any even seed and the next odd one) run the same
+  sequence.
+- Coverage is still probabilistic: default seed + 13 of 14 other seeds pass at 400 steps; seed 12345 never reaches
+  a write-off (a defaulting loan is repaid by the random half before a 91-day warp comes). No rule broke on any seed.
