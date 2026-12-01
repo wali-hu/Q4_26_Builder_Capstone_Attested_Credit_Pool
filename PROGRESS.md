@@ -113,3 +113,19 @@ Every remaining failure after an IX is checked to be a later IX's `todo!()` stub
     Har action ka sirf EK allowed "from" status: final status wapas flow mein nahi aa sakta.
   - Member apna loan approve nahi kar sakta (REQ-50). Lekin do wallets ek insaan ke hon to program nahi pakad
     sakta: ye trust assumption hai, spec mein likha hai.
+
+#### IX-06 draw_loan: green
+- Tests: UC-06 13/14 pass (REQ-25 to 32, 48, 64 to 67). REQ-68 needs a Repaid loan (IX-07). Now also green:
+  REQ-18 (attest a Drawn loan -> 6014) and REQ-24 (approve a Drawn loan -> 6020). Suite: 49 passed, 32 failed
+  (18 at IX-07 stub, 6 at IX-08, 8 at IX-09).
+- Class mein kaise samjhana hai:
+  - Loan ke paise tab hi nikalte hain jab 5 cheezein sach hon, is order mein: status Attested (Requested ->
+    NotAttested, baqi -> InvalidLoanStatus), approvals >= threshold, LTV (amount * 10,000 <= collateral *
+    max_ltv_bps, u128 mein taake overflow na ho), attestation 30 din se purani nahi (bilkul 30 din chalta hai, F3),
+    aur recorded idle >= amount (vault balance nahi, donation count nahi hota, REQ-31).
+  - Accounts: `loan` pe `has_one = pool @ WrongPool` aur `has_one = borrower @ NotBorrower`; `borrower_usdc` pe
+    `token::authority = borrower`: paisa sirf borrower ke apne account mein ja sakta hai (REQ-45).
+  - Fee draw pe fix: ceil(amount * fee_bps / 10,000), round up pool ke haq mein (500.000001 USDC -> 10.000001).
+    `due_at = now + loan_term`.
+  - Transfer vault -> borrower, pool PDA signer seeds se sign karta hai. Hisaab: idle - amount, outstanding +
+    amount, to V (pool value) same rehti hai: share price nahi badalti (REQ-44).
