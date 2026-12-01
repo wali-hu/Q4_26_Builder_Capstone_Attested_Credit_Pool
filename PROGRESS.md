@@ -157,3 +157,21 @@ Every remaining failure after an IX is checked to be a later IX's `todo!()` stub
     kare to bhi 6011 aana chahiye (fuzz ye karta hai). Is liye handler ki pehli 4 lines wohi check karti hain jo
     `token::mint` / `token::authority` karte: owner program = Token, mint = pool ki share mint, owner = signer.
     Token program burn mein ye dobara check karta hai.
+
+#### IX-09 write_off_loan: green (fuzz coverage open, waiting for your decision)
+- Tests: UC-09 5/5 pass (REQ-72 to 76). Now also green: REQ-71, REQ-79, REQ-80, REQ-43, 44, 77, 78.
+  **All 80 `req_*` tests pass.** Suite: 80 passed, 1 failed: `rules_fuzz_two_pools`.
+- Fuzz: on every seed tried (0xC0FFEE11, 1, 2, 3, 7, 42, 99; 400 and 2,000 steps) no rule broke (REQ-43, 44, 45,
+  46, 49, 59, 77, 78 checked after every step). It fails only its own coverage check
+  ("fuzz never succeeded at WriteOff", sometimes Draw / Repay). A throw-away copy that counted error codes showed
+  every refusal is the right one for the loan's state (Draw: 6019 still Requested, 6023 too few approvals, 6022
+  not the borrower); there is no wrong refusal. Cause: loan actions pick one of the 6 newest loans, which are
+  mostly still Requested, and a write-off needs 90 days while a warp is at most 20 days and rare.
+  The test is a spec test: not changed. Options are in the chat; your call.
+- Class mein kaise samjhana hai:
+  - Write-off mein koi USDC nahi hilta. Loan ka paisa borrower ke paas ja chuka; admin sirf maan leta hai ke wapas
+    nahi aayega: `total_outstanding - amount`. V gir jati hai, to har share ki value girti hai: REQ-44 ka wahid
+    exception.
+  - Sirf pool ka admin (`has_one = admin @ NotAdmin`), sirf Drawn loan (warna LoanNotDrawn), aur sirf due date
+    ke BAAD: `now > due_at` (due wala second borrower ka hai, F3).
+  - Write-off ke baad borrower repay nahi kar sakta (REQ-79, InvalidLoanStatus): final status.
