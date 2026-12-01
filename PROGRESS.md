@@ -101,3 +101,15 @@ Every remaining failure after an IX is checked to be a later IX's `todo!()` stub
     galat pool pe generic 2006 aata, WrongPool nahi.
   - Handler: sirf Requested se (REQ-18), attestor apna loan attest nahi kar sakta (REQ-51), hash wahi jo borrower
     ne request mein diya (REQ-17), value > 0. Phir value, `attested_at` (Clock sysvar) aur status Attested.
+
+#### IX-05 approve_loan: green
+- Tests: UC-05 5/7 pass (REQ-20, 21, 22, 23, 50). REQ-24 and REQ-63 need a Drawn / Repaid loan (IX-06, IX-07).
+  Suite: 33 passed, 48 failed (43 at IX-06 stub, 1 at IX-07, 4 at IX-08).
+- Class mein kaise samjhana hai:
+  - Committee max 5 log, pool mein `committee: [Pubkey; 5]`. Member ka index = `approvals` bitmap (u8) mein us
+    ka bit. Bit pehle se set = dobara approve (REQ-22, AlreadyApproved). Set karo aur `approval_count + 1`.
+  - Bitmap kyun, Vec kyun nahi: fixed size account (realloc nahi), aur ek AND se "already approved" pata chalta hai.
+  - Sirf Attested loan approve hota hai: Requested -> NotAttested, Drawn/Repaid/WrittenOff -> InvalidLoanStatus.
+    Har action ka sirf EK allowed "from" status: final status wapas flow mein nahi aa sakta.
+  - Member apna loan approve nahi kar sakta (REQ-50). Lekin do wallets ek insaan ke hon to program nahi pakad
+    sakta: ye trust assumption hai, spec mein likha hai.
