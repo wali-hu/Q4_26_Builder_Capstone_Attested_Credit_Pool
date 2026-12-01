@@ -1,20 +1,55 @@
 use anchor_lang::prelude::*;
 
-// STUB (Day 2): account list and flags only; constraints and logic come in BUILD (IX-04).
+use crate::{
+    constants::{LOAN_SEED, POOL_SEED},
+    error::CreditPoolError,
+    state::{Loan, LoanStatus, Pool},
+};
+
+/// IX-04. The pool's attestor records the collateral value against the loan's evidence hash.
 #[derive(Accounts)]
 pub struct AttestCollateral<'info> {
     pub attestor: Signer<'info>,
-    /// CHECK: stub
-    pub pool: UncheckedAccount<'info>,
-    /// CHECK: stub
-    #[account(mut)]
-    pub loan: UncheckedAccount<'info>,
+
+    /// REQ-15: only this pool's attestor.
+    #[account(
+        seeds = [POOL_SEED, pool.admin.as_ref(), &pool.pool_id.to_le_bytes()],
+        bump = pool.bump,
+        has_one = attestor @ CreditPoolError::NotAttestor,
+    )]
+    pub pool: Box<Account<'info, Pool>>,
+
+    /// Seeds from the loan's own stored fields prove it is a real loan PDA of this program;
+    /// `has_one = pool` then binds it to THIS pool (REQ-77). Seeds run before has_one, so seeds
+    /// built from `pool.key()` would give a generic 2006 instead of WrongPool (F5).
+    #[account(
+        mut,
+        seeds = [LOAN_SEED, loan.pool.as_ref(), loan.borrower.as_ref(), &loan.nonce.to_le_bytes()],
+        bump = loan.bump,
+        has_one = pool @ CreditPoolError::WrongPool,
+    )]
+    pub loan: Box<Account<'info, Loan>>,
 }
 
 pub fn handler(
-    _ctx: Context<AttestCollateral>,
-    _collateral_value: u64,
-    _evidence_hash: [u8; 32],
+    ctx: Context<AttestCollateral>,
+    collateral_value: u64,
+    evidence_hash: [u8; 32],
 ) -> Result<()> {
-    todo!("IX-04 attest_collateral")
+    let loan = &mut ctx.accounts.loan;
+
+    // REQ-18: attest only from Requested (also refuses Drawn, Repaid, WrittenOff).
+    require!(loan.status == LoanStatus::Requested, CreditPoolError::AlreadyAttested);
+    // REQ-51: the attestor cannot attest their own loan.
+    require_keys_neq!(loan.borrower, ctx.accounts.attestor.key(), CreditPoolError::SelfAttestation);
+    // REQ-17: the documents reviewed must be the ones the borrower committed to.
+    require!(loan.evidence_hash == evidence_hash, CreditPoolError::EvidenceMismatch);
+    // REQ-19
+    require!(collateral_value > 0, CreditPoolError::ZeroAmount);
+
+    // REQ-16, REQ-47
+    loan.collateral_value = collateral_value;
+    loan.attested_at = Clock::get()?.unix_timestamp;
+    loan.status = LoanStatus::Attested;
+    Ok(())
 }

@@ -86,3 +86,18 @@ Every remaining failure after an IX is checked to be a later IX's `todo!()` stub
     Dusre pool mein wahi hash chalega, kyunke seed mein pool hai.
   - `amount == 0` handler mein refuse; accounts ban chuke the lekin transaction revert, test check karta hai ke
     dono exist nahi karte.
+
+#### IX-04 attest_collateral: green
+- Tests: UC-04 6/7 pass (REQ-15, 16, 17, 19, 47, 51). REQ-18 passes its first part (second attestation -> 6014)
+  and then needs approve + draw (IX-05, IX-06). Suite: 28 passed, 53 failed (46 at IX-05 stub, 2 at IX-06,
+  1 at IX-07, 4 at IX-08).
+- Class mein kaise samjhana hai:
+  - Attestor (custodian / auditor) documents dekh kar collateral ki value likhta hai. Sirf is pool ka attestor:
+    `pool` pe `has_one = attestor @ NotAttestor`.
+  - Loan ko pool se bandhna (sab se important security lesson): `loan` ke seeds us ke APNE stored fields se
+    (loan.pool, loan.borrower, loan.nonce) = "ye hamara asli loan PDA hai", phir `has_one = pool @ WrongPool` =
+    "aur isi pool ka hai". Warna koi apna pool bana kar wahan fake loan approve karwa ke honest pool se paisa
+    nikal sakta. Anchor seeds pehle check karta hai, has_one baad mein: agar seeds `pool.key()` se banate to
+    galat pool pe generic 2006 aata, WrongPool nahi.
+  - Handler: sirf Requested se (REQ-18), attestor apna loan attest nahi kar sakta (REQ-51), hash wahi jo borrower
+    ne request mein diya (REQ-17), value > 0. Phir value, `attested_at` (Clock sysvar) aur status Attested.
