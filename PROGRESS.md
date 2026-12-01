@@ -142,3 +142,18 @@ Every remaining failure after an IX is checked to be a later IX's `todo!()` stub
   - Hisaab: idle + (amount + fee), outstanding - amount. To V fee jitna barhti hai: yahi investors ka munafa hai,
     har share ki value barh jati hai (REQ-44).
   - Due date guzar jaye to bhi repay ho sakta hai jab tak admin write-off na kare (F3 side effect, test REQ-79).
+
+#### IX-08 withdraw: green
+- Tests: UC-08 5/6 pass (REQ-38 to 42). REQ-71 needs a written-off loan (IX-09). Now also green: REQ-45 (pool USDC
+  only to own borrower or investor), REQ-49 (wrong mint, all four money instructions), REQ-59 (donation not
+  counted). Suite: 68 passed, 13 failed (all 13 at the IX-09 stub).
+- Class mein kaise samjhana hai:
+  - Payout = floor(shares * V / S), floor pool ke haq mein. Checks: shares > 0 (REQ-42), utne shares hain
+    (REQ-41), payout > 0 (REQ-71: warna 1 share jala ke 0 milta), payout <= recorded idle (REQ-40: jo paisa loan
+    pe gaya hai wo abhi nahi nikal sakta).
+  - Pehle burn (investor sign karta hai), phir vault -> investor transfer (pool PDA sign karta hai). Dono ek hi
+    transaction mein: ek fail to dono revert.
+  - `investor_shares` bhi `UncheckedAccount`: jis wallet ka share account hi nahi, wo fake mint ke saath withdraw
+    kare to bhi 6011 aana chahiye (fuzz ye karta hai). Is liye handler ki pehli 4 lines wohi check karti hain jo
+    `token::mint` / `token::authority` karte: owner program = Token, mint = pool ki share mint, owner = signer.
+    Token program burn mein ye dobara check karta hai.
