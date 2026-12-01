@@ -1,0 +1,18 @@
+[toolchain]
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+attested_credit_pool = "GUJqaYpPjLxVzw28dybQv3cScZUZVmxzqfaCzaA2V2Dm"
+
+[programs.devnet]
+attested_credit_pool = "GUJqaYpPjLxVzw28dybQv3cScZUZVmxzqfaCzaA2V2Dm"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "cargo test"
