@@ -24,6 +24,16 @@ pub struct Pool {
     pub share_bump: u8,
 }
 
+impl Pool {
+    /// V = recorded idle + outstanding. Never the vault balance, so a donation to the vault
+    /// does not change the share price (REQ-59).
+    pub fn value(&self) -> Result<u64> {
+        self.idle_usdc
+            .checked_add(self.total_outstanding)
+            .ok_or(error!(crate::error::CreditPoolError::MathOverflow))
+    }
+}
+
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
 pub enum LoanStatus {
     Requested,

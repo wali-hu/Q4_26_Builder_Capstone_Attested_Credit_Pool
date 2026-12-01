@@ -54,3 +54,21 @@ Every remaining failure after an IX is checked to be a later IX's `todo!()` stub
     hai ke pool account exist nahi karta.
   - Vault `init_if_needed` kyun: ATA address koi bhi pehle bana sakta hai; plain `init` se koi pool creation block
     kar deta.
+
+#### IX-02 deposit: green (for what it can reach)
+- Tests: REQ-10, REQ-12 pass; req_49's two deposit cases (fake mint -> 6011, fake source account -> refused) pass
+  and the test then stops at the IX-03 stub. REQ-11, 58, 80 need a loan (repaid / written off): they wait for
+  IX-03 to IX-09. Suite: 17 passed, 64 failed (59 at IX-03 stub, 5 at IX-08).
+- New: `math.rs` (`mul_div_floor`, `mul_div_ceil` in u128), `Pool::value()` = idle + outstanding.
+- Class mein kaise samjhana hai:
+  - Pehla deposit 1:1 shares. Baad mein shares = floor(amount * S / V). V = `idle_usdc + total_outstanding`,
+    vault ka balance nahi: koi vault mein seedha USDC bhej de (donation) to share price nahi hilti (REQ-59).
+    Ye ERC-4626 wala "first depositor / inflation" attack band karta hai.
+  - Floor hamesha pool ke haq mein: depositor ko kabhi zyada share nahi. 0 share bane to refuse (REQ-58),
+    S > 0 aur V = 0 ho to refuse (REQ-80), warna naya paisa purane holders ko chala jata.
+  - Do CPI: `transfer_checked` investor -> vault (investor sign karta hai), `mint_to` shares (pool PDA
+    `invoke_signed` se sign karta hai: seeds ["pool", admin, pool_id, bump]).
+  - Anchor 1.1.2 pehle SAARE typed accounts deserialize karta hai, phir constraints. Is liye vault
+    `UncheckedAccount` + exact address `ATA(pool, pool.usdc_mint)`: fake mint aaye to `usdc_mint` ka
+    `address = pool.usdc_mint @ WrongMint` pehle chalta hai aur 6011 milta hai (typed vault 3012 deta, kyunke fake
+    mint ka vault exist hi nahi karta). Security same: address exact hai, Token program mint dobara check karta hai.
