@@ -32,3 +32,25 @@ Deadline: shipped to devnet by Sat 12 Dec 2026, 23:59 UTC (13 Dec 04:59 PKT). De
 - `anchor build`: OK, 6 min 25 s (first build). `cargo test --test spec`: 0 passed, 81 failed, 5 min 13 s
   (log: logs/day2-failing-run.log). All 81 fail at `not yet implemented: IX-01 create_pool`.
 - Next: BUILD IX-01 to IX-09 in card order (Days 3 to 6), after your OK.
+
+### 2 Dec 2026 (BUILD, card order)
+
+Repo: https://github.com/wali-hu/Q4_26_Builder_Capstone_Attested_Credit_Pool (public). Program keypair backup:
+`~/.config/solana/attested-credit-pool-program-keypair.json` (outside the repo, same id GUJqa...V2Dm).
+Every remaining failure after an IX is checked to be a later IX's `todo!()` stub, nothing else.
+
+#### IX-01 create_pool: green
+- Tests: UC-01 15/15 pass (REQ-01 to 09, 52 to 57). Suite: 15 passed, 66 failed (49 at IX-02 stub, 16 at IX-03,
+  1 at IX-08). `anchor build --no-idl` 10 s (incremental), `cargo test --test spec` 34 s.
+- Class mein kaise samjhana hai:
+  - Admin ek pool kholta hai. 3 accounts bante hain: `pool` PDA ["pool", admin, pool_id] (settings + hisaab),
+    `share_mint` PDA ["shares", pool] (investor shares, authority = pool PDA), `vault` = ATA(pool, USDC).
+  - Duplicate pool ka koi custom error nahi: same address pe dusra `init` System program mein
+    `AccountAlreadyInUse` (Custom 0) deta hai. Isi liye pool_id seed mein hai.
+  - Token-2022 mint `Account<Mint>` ke owner check pe hi ruk jata hai (Anchor 3007), handler tak nahi pohanchta.
+  - Baqi har setting handler mein `require!` se check: committee <= 5, 1 <= threshold <= members, duplicate nahi,
+    LTV 1..10,000, fee <= 2,000, attestor na admin na member, term aur age > 0 (minus bhi refuse).
+  - Handler fail ho to accounts ban chuke hote hain, lekin poori transaction revert ho jati hai: test check karta
+    hai ke pool account exist nahi karta.
+  - Vault `init_if_needed` kyun: ATA address koi bhi pehle bana sakta hai; plain `init` se koi pool creation block
+    kar deta.
