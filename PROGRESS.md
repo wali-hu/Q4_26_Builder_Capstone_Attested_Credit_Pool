@@ -204,3 +204,62 @@ Every remaining failure after an IX is checked to be a later IX's `todo!()` stub
   Agar random choice kabhi flow ke aakhir tak (draw, repay, write-off) pohanchti hi nahi, to rules "pass" hone ka
   koi matlab nahi: wo code kabhi chala hi nahi. Is liye aadhi choices aise loan pe jati hain jahan action kamyab ho
   sakta hai; aadhi abhi bhi bilkul random. Rules ko haath nahi lagaya.
+
+### VERIFY (Day 7), started 2 Dec 2026
+
+Separate test binary `tests/verify/` (spec tests untouched; reuses `tests/spec/common.rs`). Run:
+`anchor build --no-idl && cargo test --test verify -- --nocapture`. Result: **27 passed, 0 failed**; spec still 81/81.
+Every refusal test also checks that no watched account (both pools, vaults, share mints, 8 loans, main wallets'
+token accounts) changed, and ends with the real account succeeding so the refusal is not caused by something else.
+
+| Area | Tests | Expected |
+|---|---|---|
+| Vault substitution, IX-02/06/07/08 | other pool's vault; attacker's USDC account; pool-owned USDC account at a non-ATA address (with 100 USDC); pool's ATA of the wrong mint | 2012 ConstraintAddress |
+| Vault as the user account | withdraw / draw paying into the vault, deposit from the vault | refused |
+| Withdraw `investor_shares` | copy of the real share account (balance u64::MAX) owned by Token-2022 / System / this program; missing account | 3007 |
+| | signer's USDC account, fake-mint account, shares of the other pool | 2014 ConstraintTokenMint |
+| | another investor's share account; a stranger with the investor's account | 2015 ConstraintTokenOwner |
+| Other pool's accounts (F5) | IX-04, 05, 06, 07, 09: other pool's loan, both directions | 6016 WrongPool |
+| | IX-02, IX-08: pool mixed with the other pool's share mint or vault (3 mixes each) | 2012 (no loan to bind) |
+| | IX-03: P2 pool with P1 loan / evidence addresses | 2006 ConstraintSeeds |
+| | IX-01: creates its own pool, nothing to mix | n/a |
+| Forged accounts | approved loan copied to a non-PDA address (bigger amount; borrower rewritten to attacker) | 2006 |
+| | loan / pool owned by System or Token-2022 | 3007 |
+| | pool copied to a non-PDA address naming the attacker as attestor | 2006 |
+| | loan passed as pool, pool passed as loan | 3002 |
+| | Token-2022 or System in the token program slot (draw, withdraw, deposit, repay) | 3008 |
+| | re-init: request over an existing loan, create P1 again | Custom(0) |
+| Limits | deposit u64::MAX; loan and collateral u64::MAX (LTV in u128) | refused / 6024 / 6025 |
+| | loan term i64::MAX: `now + term` overflows | 6032, nothing moves |
+| | committee of 5, threshold 5: bits 0..4, 4 of 5 refused | 6023 then draw ok |
+
+Mutation check (then restored with `git checkout`, rebuilt, both suites green again):
+- Removed the vault address check in deposit: 2 tests fail, and the deposit into the OTHER pool's vault **succeeded**:
+  the check carries real weight (P1 would count idle USDC that sits in P2's vault).
+- Removed the owner-program check on `investor_shares`: the forged Token-2022 account is still refused, but by the
+  Token program inside the burn CPI, not by us: the test fails on the code. Defense in depth, our check gives the
+  clear error first.
+
+Compute units (LiteSVM, happy path), all far below the 200,000 default, no compute-budget instruction needed:
+
+| Instruction | CU |
+|---|---|
+| IX-01 create_pool (3 members) | 48,643 |
+| IX-01 create_pool (5 members) | 59,339 |
+| IX-02 deposit (first, creates share ATA) | 58,927 |
+| IX-02 deposit (later) | 31,871 |
+| IX-03 request_loan | 18,702 |
+| IX-04 attest_collateral | 7,068 |
+| IX-05 approve_loan | 6,858 to 6,874 |
+| IX-06 draw_loan | 21,080 |
+| IX-07 repay_loan | 20,640 |
+| IX-08 withdraw | 25,705 |
+| IX-09 write_off_loan | 8,462 |
+
+Finding to note (not a bug, admin's own setting): a loan term so large that `now + term` overflows i64 makes every
+draw fail with MathOverflow. Spec only refuses `<= 0`. Option for later: an upper bound on the term (needs a REQ).
+
+- Class mein kaise samjhana hai: adversarial test = "attacker kya bhej sakta hai?" Har untyped account ke liye
+  socho: dusre pool ka, attacker ka apna, galat mint ka, galat program ka, kisi aur ka. Har ek ko bhej ke dekho ke
+  sahi error aaye aur KUCH na badle. Phir mutation: check hata ke dekho ke test fail hota hai; agar nahi hota, test
+  kuch prove nahi kar raha.
