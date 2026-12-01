@@ -129,3 +129,16 @@ Every remaining failure after an IX is checked to be a later IX's `todo!()` stub
     `due_at = now + loan_term`.
   - Transfer vault -> borrower, pool PDA signer seeds se sign karta hai. Hisaab: idle - amount, outstanding +
     amount, to V (pool value) same rehti hai: share price nahi badalti (REQ-44).
+
+#### IX-07 repay_loan: green
+- Tests: UC-07 7/8 pass (REQ-33 to 37, 69, 70). REQ-79 needs a WrittenOff loan (IX-09). Now also green:
+  REQ-11 and REQ-58 (deposit after a repaid loan), REQ-63 (approve a Repaid loan), REQ-68 (draw a Repaid loan).
+  Suite: 60 passed, 21 failed (11 at IX-08 stub, 10 at IX-09).
+- Class mein kaise samjhana hai:
+  - Sirf Drawn loan repay hota hai. Requested/Attested -> LoanNotDrawn (abhi paisa liya hi nahi), Repaid/WrittenOff
+    -> InvalidLoanStatus (kahani khatam).
+  - Borrower amount + fee bhejta hai (fee draw pe fix hui thi, repay pe dobara calculate nahi hoti). Borrower khud
+    sign karta hai, PDA ki zaroorat nahi.
+  - Hisaab: idle + (amount + fee), outstanding - amount. To V fee jitna barhti hai: yahi investors ka munafa hai,
+    har share ki value barh jati hai (REQ-44).
+  - Due date guzar jaye to bhi repay ho sakta hai jab tak admin write-off na kare (F3 side effect, test REQ-79).
