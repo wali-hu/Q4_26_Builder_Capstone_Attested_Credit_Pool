@@ -72,3 +72,17 @@ Every remaining failure after an IX is checked to be a later IX's `todo!()` stub
     `UncheckedAccount` + exact address `ATA(pool, pool.usdc_mint)`: fake mint aaye to `usdc_mint` ka
     `address = pool.usdc_mint @ WrongMint` pehle chalta hai aur 6011 milta hai (typed vault 3012 deta, kyunke fake
     mint ka vault exist hi nahi karta). Security same: address exact hai, Token program mint dobara check karta hai.
+
+#### IX-03 request_loan: green
+- Tests: UC-03 5/5 pass (REQ-13, 14, 60, 61, 62). Suite: 22 passed, 59 failed (52 at IX-04 stub, 1 each at
+  IX-05, 06, 07, 4 at IX-08).
+- Class mein kaise samjhana hai:
+  - Koi bhi wallet loan maang sakta hai (REQ-60). Do accounts bante hain, dono ka rent borrower deta hai:
+    `loan` PDA ["loan", pool, borrower, nonce] aur `evidence` PDA ["evidence", pool, evidence_hash].
+  - Nonce borrower khud chunta hai, pool mein counter nahi: is liye pool read-only rehta hai, do requests ek hi
+    slot mein takrate nahi, aur koi spam karke dusron ko block nahi kar sakta.
+  - Evidence hash dobara use nahi ho sakta (REQ-61): uska PDA pehle se maujood hai, dusra `init` System program
+    mein `AccountAlreadyInUse` (Custom 0) pe fail. Koi `if` likhna hi nahi pada; uniqueness address se aati hai.
+    Dusre pool mein wahi hash chalega, kyunke seed mein pool hai.
+  - `amount == 0` handler mein refuse; accounts ban chuke the lekin transaction revert, test check karta hai ke
+    dono exist nahi karte.
