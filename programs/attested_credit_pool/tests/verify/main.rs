@@ -7,6 +7,7 @@ mod common;
 mod adv;
 mod cu;
 mod forged;
+mod known_limits;
 mod limits;
 mod shares;
 mod vault;
