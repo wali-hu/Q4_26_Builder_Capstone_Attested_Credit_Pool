@@ -314,3 +314,34 @@ draw fail with MathOverflow. Spec only refuses `<= 0`. Option for later: an uppe
   demo). Commit 6c4a9c6. Architecture diagram docs/architecture.excalidraw + png + generator with a
   no-crossing check. Commit 2ec664f. DECK.md (10 slides). Commit c007c8d. VIDEO_SCRIPT.md. Commit c6ff0e6.
 - Devnet demo pools: 1 (scripted), 2 (commands + web check). Pool 3 is reserved for the video recording.
+
+---
+
+# v2: Private Credit Pool (branch `v2-privacy`)
+
+Deadline unchanged (12 Dec 23:59 UTC). Hard checkpoint Thu 10 Dec 12:00 UTC: private flow green end to end on devnet,
+else stop adding. v1 frozen at tag `v1.0-public`.
+
+| Step | Status |
+|---|---|
+| 1. Tag v1, branch, LOI, verify early, SPEC-v2 | done, waiting for OK on docs/SPEC-v2.md |
+| 2. Failing tests (program + circuits) | |
+| 3. Circuits + trusted setup + VKs in Rust | |
+| 4. Program, adversarial tests, CU | |
+| 5. Relayer, viewing key, auditor script | |
+| 6. Browser prover | |
+| 7. Devnet + DEVNET-v2.md + observer view | |
+| 8. Fresh review, fix, merge to main | |
+| 9. README, diagram, DECK, VIDEO_SCRIPT | |
+
+### 2 to 3 Dec 2026
+- Tagged main as `v1.0-public` (pushed), created `v2-privacy` (pushed).
+- Verify-early spike `programs/zk_probe` + `zk/probe/`: 4 LiteSVM tests pass. Numbers in SPEC-v2 section 0 and NOTES.
+- Pinned snarkjs 0.7.6, circomlib 2.0.5, circomlibjs 0.1.7. ptau: PSE ppot_0080_14 (Hermez links are dead).
+- Wrote docs/SPEC-v2.md: 64 requirements (REQ-101 to 154 program and rules, 160 to 169 circuits, 170 to 174 privacy).
+
+**Class mein kaise samjhana hai (step 1):** "v1 mein har loan par borrower ka wallet aur collateral public tha. v2
+mein borrower ek ZK proof banata hai: main KYC list mein hoon, aur mera loan collateral ke 60% se kam hai. Collateral
+ki value attestor sign karta hai, lekin value nahi, uska Poseidon commitment. Program same transaction mein Ed25519
+signature aur Groth16 proof dono check karta hai. Paisa ek fresh address par jata hai, transaction fund ka relayer
+bhejta hai, is liye chain par SME ka naam ya wallet kahin nahi aata."

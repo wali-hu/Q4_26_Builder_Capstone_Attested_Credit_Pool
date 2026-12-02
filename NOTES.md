@@ -51,3 +51,42 @@ live cluster go here, each with how it was checked.
   sequence.
 - Coverage is still probabilistic: default seed + 13 of 14 other seeds pass at 400 steps; seed 12345 never reaches
   a write-off (a defaulting loan is repaid by the random half before a 91-day warp comes). No rule broke on any seed.
+
+## 2 to 3 Dec 2026 (v2 private pool: verified before the spec)
+
+Spike program `programs/zk_probe` (never deployed) + `zk/probe/probe.circom` (6 public inputs). Test:
+`cargo test -p zk-probe --test probe -- --nocapture --test-threads=1` (4 passed).
+
+- **groth16-solana 0.3.1** builds inside an Anchor 1.1.2 program. On-chain it calls the alt_bn128 syscalls through
+  `pinocchio 0.10`; off-chain it uses `solana-bn254 3` (crate `Cargo.toml`). `Groth16Verifier::verify()` refuses a
+  public input >= the BN254 scalar modulus; `verify_unchecked()` does not (`src/groth16.rs` 250 to 262).
+  Proof A must be negated by the client (the pairing check is `e(-A,B) e(L,gamma) e(C,delta) e(alpha,beta) = 1`).
+  G2 bytes are `x.c1 || x.c0 || y.c1 || y.c0`, big-endian (`src/vk/circom.rs`).
+- **Measured in LiteSVM:** one verify with 6 public inputs = 101,269 CU for the whole tx. The crate's README claims
+  91,448 (4 inputs) and 108,762 (8 inputs) measured with mollusk, so the number fits.
+- **Devnet features** (`solana feature status -u devnet --display-all`): alt_bn128 syscalls epoch 546, alt_bn128
+  compression 716, SIMD-0129 error codes 714, Poseidon syscall 719, SIMD-0222 bn128 mul fix 920, Ed25519 precompile
+  253, SIMD-0152 strict Ed25519 791.
+- **LiteSVM 0.10.0:** `LiteSVM::new()` uses `FeatureSet::all_enabled()`, so alt_bn128 and Poseidon work. The
+  Ed25519 precompile is loaded only with the cargo feature `precompiles` (not default). With it, a bad signature
+  fails the tx at the precompile instruction: `InstructionError(0, Custom(2))`.
+- **Poseidon parity:** `solana-poseidon` off-chain uses `Poseidon::new_circom`; on-chain `sol_poseidon`
+  (`Bn254X5`, big-endian) gives `H(1,2) = 0x115cc0f5e7d690413df64c6b9662e9cf2a3617f2743245519e19607a4417189a`,
+  same as circomlibjs 0.1.7, and the same Merkle roots after 3 inserts. `PoseidonHash::to_bytes` is deprecated in
+  3.1.14 (from 4.0 the `agave-unstable-api` feature is required).
+- **Stack limit surprise:** an Anchor `Account<Tree>` holding 2.2 KB of arrays does not build: "Stack offset of 4560
+  exceeded max offset of 4096" in `Account::try_from`. Fix: `#[account(zero_copy)]` + `AccountLoader`. Anchor 1.1.2
+  zero-copy needs `bytemuck` as a direct dependency (`derive`, `min_const_generics`), else "could not find bytemuck".
+- **Merkle insert:** depth 20, 30-root ring, zero-copy: 24,465 CU per insert (20 Poseidon syscalls). Init with 20
+  zero hashes + create account: 27,206 CU.
+- **Ed25519 introspection** (instructions sysvar, check the instruction right before): 1,877 CU for the whole tx.
+  Anchor 1.1.2 does not re-export `load_instruction_at_checked`; use `solana-instructions-sysvar = "=3.0.1"`.
+- **Tx size:** a legacy draw (compute budget + Ed25519 with 80-byte message + draw with 256-byte proof, 10 accounts)
+  is 1,040 bytes; adding a 190-byte encrypted note makes it 1,234, 2 bytes over 1,232.
+- **Powers of Tau:** the Hermez files linked in the snarkjs 0.7.6 README no longer download (Google bucket and
+  `hermez.s3` return AccessDenied XML; a 263 to 395 byte "ptau" is an error page, so always hash before use).
+  Used PSE Perpetual Powers of Tau `ppot_0080_14.ptau` (contribution 0080 + Ethereum randao beacon), sha256
+  `3ca1149e...83db`. `snarkjs powersoftau verify` on it did not finish in 15 min here (pending, run again without a
+  limit). Phase-2 `groth16 setup` with it took 2 s for a 247-constraint circuit.
+- **npm on this WSL:** one `npm install` failed with `ERR_SSL_CIPHER_OPERATION_FAILED` and one cargo download with
+  "Could not resolve host"; both worked on retry (network flakes, not config).
