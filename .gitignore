@@ -6,3 +6,7 @@ test-ledger/
 **/*keypair*.json
 logs/
 PROMPT.md
+# v2 zk artifacts: ptau is downloaded (hash in docs/SPEC-v2.md); build outputs are regenerated.
+zk/ptau/*.ptau
+zk/build/
+zk/cache/
