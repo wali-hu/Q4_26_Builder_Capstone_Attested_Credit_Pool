@@ -7,7 +7,8 @@ repaid fees raise the share value, written-off loans lower it.
 
 Turbin3 Builders Cohort Q4 2026 capstone. Anchor 1.1.2. Testnet only (devnet), no mainnet deployment.
 
-Program ID (devnet): `GUJqaYpPjLxVzw28dybQv3cScZUZVmxzqfaCzaA2V2Dm`
+Program ID (devnet): `GUJqaYpPjLxVzw28dybQv3cScZUZVmxzqfaCzaA2V2Dm`. Deployment and a full end-to-end
+run with every transaction signature: [DEVNET.md](DEVNET.md).
 
 ## Instructions
 
@@ -33,6 +34,9 @@ anchor build                                   # program + IDL
 cargo test --test spec                         # 81 spec tests (80 requirements + rules fuzz)
 cargo test --test verify -- --nocapture        # adversarial, limits, compute units, known limitations
 ```
+
+Devnet demo (needs `anchor build` first): `npm install && POOL_ID=<new id> npm run devnet:e2e`
+(details in [DEVNET.md](DEVNET.md)).
 
 The spec is `docs/SPEC.md`: every requirement with its must-succeed / must-fail cases and the test that
 checks it. The spec tests are never edited to make code pass.

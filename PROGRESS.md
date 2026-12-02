@@ -275,3 +275,29 @@ draw fail with MathOverflow. Spec only refuses `<= 0`. Option for later: an uppe
   wallets of one person, B8 rent of loans never returned.
 
 #### JUDGE (2 Dec 2026): spec 81/81, verify 27/27. Open risks listed in the chat; ship / fix / escalate is your call.
+
+### Decisions after JUDGE, 2 Dec 2026
+- A1: `@ WrongPool` on the share_mint and vault address constraints (deposit, draw, repay, withdraw). Verify tests
+  now expect 6016 (wrong_pool.rs, vault.rs); spec tests untouched. Commit 455a947.
+- B1: README "Known limitations" (RT-17) + PoC `known_limitation_fee_sniping`: sniper +9.900990, funding
+  investor +0.099010 of the 10 USDC fee (exact asserts). B4 also proven: `known_limitation_deposit_overflow_after_write_off`
+  (V 1 unit, S 1,000.000001: our math refuses above 18,446.744055 USDC with 6032, the Token program's MintTo
+  already at 18,446.744055 with error 14 because the supply must fit u64; 18,446.744054 works).
+- B2, B3 (attestor procedure), B4, B8 (rent 0.0007931 + 0.000517575 SOL per request), i64::MAX term, USDC freeze
+  authority (read on mainnet), seed 12345: README + v2 roadmap. Commit d454333.
+- Full `anchor build` (with IDL) 49 s. `cargo test --test spec` 81/81, `cargo test --test verify` 29/29.
+
+### Devnet (Day 8 work, done 2 Dec 2026)
+- Deploy with the turbin3 wallet: balance 6.577561535 -> 5.63303176 SOL (0.944529775). On-chain binary sha256 equals
+  the local build. Signature and accounts in DEVNET.md.
+- `scripts/devnet-e2e.ts` (@anchor-lang/core 1.1.2, web3.js 1.98.4, spl-token 0.4.15, all pinned): 8 fresh actor
+  keypairs in ~/.config/solana/acp-demo/ (outside the repo), 0.05 SOL each, own test USDC mint. 19 transactions,
+  all finalized without error: create, 2 deposits, 2 requests, 2 attests, 4 approvals, 2 draws, repay, withdraw,
+  write-off after the 60 s term on the cluster clock. Final V 3,516, S 4,000.
+- Class mein kaise samjhana hai:
+  - Har actor apni transaction ka fee payer bhi hai aur signer bhi: jaise asli duniya mein, admin pool ka rent deta
+    hai, borrower loan ka, investor apne share account ka.
+  - Write-off ke liye program `Clock` sysvar ka waqt dekhta hai, computer ka nahi. Is liye script cluster ka clock
+    padhta hai (Clock account, byte 32 se i64 `unix_timestamp`) aur `now > due_at` hone tak rukta hai.
+  - Draw pe V nahi badalta (idle se outstanding), repay pe fee jitna barhta hai, write-off pe outstanding jitna
+    girta hai. Table mein har step ke baad V aur S likha hai.
