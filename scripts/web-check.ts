@@ -8,7 +8,7 @@
 import * as web3 from "@solana/web3.js";
 import idl from "../web/idl.json";
 // @ts-ignore: plain browser JS, no type declarations
-import { fmt, makeClient } from "../web/acp.js";
+import { fmt, makeClient, previewDeposit, previewWithdraw } from "../web/acp.js";
 import { actor, connect, pdas } from "./lib";
 
 const arg = (k: string) => process.argv[process.argv.indexOf(`--${k}`) + 1];
@@ -51,10 +51,12 @@ async function main() {
   }
   console.log(`V ${fmt(s.value)}  S ${fmt(s.supply)}  investor1 usdc ${fmt(s.me.usdc)} shares ${fmt(s.me.shares)}`);
 
-  // 2. deposit 10 USDC
+  // 2. deposit 10 USDC; the UI preview must equal the shares actually minted
+  const depPrev = previewDeposit(s, 10_000_000n);
   const sig1 = await signSend(await acp.depositTx(inv.publicKey, s, 10_000_000n), inv);
   const s2 = await acp.loadPool(P.pool.toBase58(), inv.publicKey);
   check(String(s.me.usdc - s2.me.usdc) === "10000000" && String(s2.pool.idle - s.pool.idle) === "10000000", `deposit 10 USDC ${sig1}`);
+  check(String(s2.me.shares - s.me.shares) === String(depPrev.out), `deposit preview ${fmt(depPrev.out)} shares = minted ${fmt(s2.me.shares - s.me.shares)}`);
 
   // 3. approve the attested loan as member1, then again (must be refused)
   const loan = P.loan(nonce);
@@ -69,10 +71,15 @@ async function main() {
     check(e.message.startsWith("6018 AlreadyApproved"), `second approve refused: ${e.message}`);
   }
 
-  // 4. withdraw 5 shares
+  // 4. withdraw 5 shares; the UI preview must equal the USDC actually paid
+  const s3i = await acp.loadPool(P.pool.toBase58(), inv.publicKey);
+  const wdPrev = previewWithdraw(s3i, 5_000_000n);
   const sig3 = await signSend(await acp.withdrawTx(inv.publicKey, s3, 5_000_000n), inv);
   const s4 = await acp.loadPool(P.pool.toBase58(), inv.publicKey);
   check(String(s2.me.shares - s4.me.shares) === "5000000" && s4.me.usdc > s2.me.usdc, `withdraw 5 shares -> ${fmt(s4.me.usdc - s2.me.usdc)} USDC ${sig3}`);
+  check(String(s4.me.usdc - s3i.me.usdc) === String(wdPrev.out), `withdraw preview ${fmt(wdPrev.out)} USDC = paid ${fmt(s4.me.usdc - s3i.me.usdc)}`);
+  // previews refuse what the program refuses
+  check(!!previewWithdraw(s4, s4.me.shares + 1n).error && !!previewDeposit(s4, 0n).error, "previews refuse too many shares and zero amount");
 }
 
 main().catch((e) => {

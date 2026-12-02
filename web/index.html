@@ -34,6 +34,10 @@
   th { color:var(--muted); font-weight:600; font-size:12px; }
   .st { font-weight:600; }
   .requested{color:var(--amber)} .attested{color:var(--blue)} .drawn{color:var(--violet)} .repaid{color:var(--green)} .writtenOff{color:var(--red)}
+  .field { display:grid; gap:4px; margin-bottom:12px; }
+  .field label { font-size:13px; color:var(--muted); }
+  .preview { font-size:13px; color:var(--muted); min-height:18px; font-variant-numeric:tabular-nums; }
+  .preview.bad { color:var(--red); }
   #log { font:13px/1.5 ui-monospace,monospace; max-height:180px; overflow:auto; }
   #log .ok { color:var(--green); } #log .err { color:var(--red); }
   a { color:var(--accent); }
@@ -72,8 +76,16 @@
     </div>
     <div class="card">
       <h2>Invest</h2>
-      <div class="row"><input id="depAmt" placeholder="USDC" size="10"><button id="deposit" disabled>Deposit</button></div>
-      <div class="row" style="margin-top:10px"><input id="wdAmt" placeholder="shares" size="10"><button id="withdraw" disabled>Withdraw</button></div>
+      <div class="field">
+        <label for="depAmt">Deposit (USDC)</label>
+        <div class="row"><input id="depAmt" placeholder="USDC" size="12" inputmode="decimal"><button id="deposit" disabled>Deposit</button></div>
+        <div class="preview" id="depPrev"></div>
+      </div>
+      <div class="field">
+        <label for="wdAmt">Withdraw (shares, not USDC)</label>
+        <div class="row"><input id="wdAmt" placeholder="shares (not USDC)" size="12" inputmode="decimal"><button id="withdraw" disabled>Withdraw</button></div>
+        <div class="preview" id="wdPrev"></div>
+      </div>
     </div>
   </section>
 
@@ -96,7 +108,7 @@
         integrity="sha384-I45YF+S0YGWIolUyTksLk9TNtTqaDgZg8e6T1OoBoJvvFmphqYNIPZw3Kl0TkZNN"
         crossorigin="anonymous"></script>
 <script type="module">
-import { makeClient, fmt, parseUsdc, USDC } from "./acp.js";
+import { makeClient, fmt, parseUsdc, USDC, price, previewDeposit, previewWithdraw } from "./acp.js";
 
 const DEFAULT_POOL = "4V8EcUueqecQ3NmtWkgHGNhqDSgDtLUWuMxXe8BVsvVn"; // demo pool 2, see DEVNET.md
 const web3 = window.solanaWeb3;
@@ -149,7 +161,27 @@ function render() {
   }
   $("deposit").disabled = !wallet;
   $("withdraw").disabled = !wallet;
+  updatePreviews();
 }
+
+// Live preview under each button, with the program's own rounding (floor, in the pool's favour).
+function showPreview(el, input, fn, unit) {
+  const raw = input.value.trim();
+  el.className = "preview";
+  if (!raw || !state) return (el.textContent = "");
+  let amt;
+  try { amt = parseUsdc(raw); } catch { el.className = "preview bad"; return (el.textContent = "not a number (up to 6 decimals)"); }
+  const r = fn(state, amt);
+  const p = price(state);
+  if (r.error) { el.className = "preview bad"; el.textContent = r.error; }
+  else el.textContent = `≈ ${fmt(r.out)} ${unit}` + (p === null ? " (first deposit, 1:1)" : ` at price ${fmt(p)} USDC per share`);
+}
+function updatePreviews() {
+  showPreview($("depPrev"), $("depAmt"), previewDeposit, "shares");
+  showPreview($("wdPrev"), $("wdAmt"), previewWithdraw, "USDC");
+}
+$("depAmt").oninput = updatePreviews;
+$("wdAmt").oninput = updatePreviews;
 
 async function load() {
   try {
@@ -160,27 +192,32 @@ async function load() {
   }
 }
 
-async function run(label, build) {
+async function run(label, build, input) {
   try {
     const tx = await build();
     const signed = await provider.signTransaction(tx);
     log(`${label}: sent, waiting for confirmation...`);
     const sig = await acp.sendSigned(signed);
     log(`${label}: <a target="_blank" href="https://explorer.solana.com/tx/${sig}?cluster=devnet">${sig.slice(0, 16)}...</a>`, "ok");
+    if (input) input.value = ""; // cleared only after a confirmed success
   } catch (e) {
     log(`${label}: refused, ${e.message}`, "err");
   }
-  await load();
+  await load(); // refreshes pool, loans, position and previews
 }
 
 const approve = (loan) => run("approve", () => acp.approveTx(wallet, state, new web3.PublicKey(loan)));
+function amountOf(input) {
+  try { return parseUsdc(input.value); }
+  catch { log(`"${input.value}" is not a number (up to 6 decimals)`, "err"); return null; }
+}
 $("deposit").onclick = () => {
-  const amt = parseUsdc($("depAmt").value);
-  run(`deposit ${fmt(amt)} USDC`, () => acp.depositTx(wallet, state, amt));
+  const amt = amountOf($("depAmt"));
+  if (amt !== null) run(`deposit ${fmt(amt)} USDC`, () => acp.depositTx(wallet, state, amt), $("depAmt"));
 };
 $("withdraw").onclick = () => {
-  const sh = parseUsdc($("wdAmt").value);
-  run(`withdraw ${fmt(sh)} shares`, () => acp.withdrawTx(wallet, state, sh));
+  const sh = amountOf($("wdAmt"));
+  if (sh !== null) run(`withdraw ${fmt(sh)} shares`, () => acp.withdrawTx(wallet, state, sh), $("wdAmt"));
 };
 
 $("connect").onclick = async () => {

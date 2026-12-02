@@ -39,6 +39,30 @@ export function parseUsdc(s) {
   return BigInt(m[1]) * USDC + BigInt((m[2] ?? "").padEnd(6, "0"));
 }
 
+/** Share price V/S in base units (floor), or null when there are no shares. */
+export const price = (s) => (s.supply > 0n ? (s.value * USDC) / s.supply : null);
+
+/** What deposit would mint, same rules and rounding as the program (IX-02: REQ-10, 11, 12, 58, 80). */
+export function previewDeposit(s, amount) {
+  if (amount <= 0n) return { error: "amount must be greater than zero" };
+  if (s.me && amount > s.me.usdc) return { error: `you hold only ${fmt(s.me.usdc)} USDC` };
+  if (s.supply === 0n) return { out: amount }; // first deposit 1:1
+  if (s.value === 0n) return { error: "pool has shares and zero value: deposits are refused (6033)" };
+  const out = (amount * s.supply) / s.value; // floor, against the depositor
+  return out === 0n ? { error: "would issue zero shares (6010)" } : { out };
+}
+
+/** What withdraw would pay, same rules and rounding as the program (IX-08: REQ-38, 40, 41, 42, 71). */
+export function previewWithdraw(s, shares) {
+  if (shares <= 0n) return { error: "shares must be greater than zero" };
+  if (s.me && shares > s.me.shares) return { error: `you hold only ${fmt(s.me.shares)} shares (6028)` };
+  if (s.supply === 0n) return { error: "pool has no shares" };
+  const out = (shares * s.value) / s.supply; // floor, against the withdrawer
+  if (out === 0n) return { error: "would pay zero (6029)" };
+  if (out > s.pool.idle) return { error: `pays ${fmt(out)} but only ${fmt(s.pool.idle)} USDC is idle (6025)` };
+  return { out };
+}
+
 export function makeClient(web3, idl, connection) {
   const { PublicKey, TransactionInstruction, Transaction } = web3;
   const programId = new PublicKey(idl.address);
