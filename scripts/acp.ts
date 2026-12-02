@@ -12,6 +12,7 @@
  *   ./acp withdraw   --who investor2 --shares 1000
  *   ./acp write-off  --nonce 2 [--wait]
  *   ./acp status
+ *   ./acp faucet     --to <wallet address> [--usdc 500] [--sol 0.05]   test USDC + SOL for a browser wallet
  *
  * Every command takes --pool <id>; without it the pool from the last `setup` is used.
  */
@@ -313,6 +314,24 @@ async function writeOff(ctx: Ctx, id: bigint) {
   await send(ctx, `admin writes off loan #${nonce}`, [ix], [kp]);
 }
 
+async function faucet(ctx: Ctx, id: bigint) {
+  const to = new PublicKey(need("to"));
+  const mint = testMint(id);
+  const amount = parseUsdc(args.usdc ?? "500");
+  const sol = Number(args.sol ?? "0.05");
+  const ata = getAssociatedTokenAddressSync(mint, to);
+  await send(
+    ctx,
+    `faucet: ${fmt(amount)} test USDC and ${sol} SOL to ${to.toBase58()}`,
+    [
+      SystemProgram.transfer({ fromPubkey: ctx.funder.publicKey, toPubkey: to, lamports: Math.round(sol * LAMPORTS_PER_SOL) }),
+      createAssociatedTokenAccountIdempotentInstruction(ctx.funder.publicKey, ata, to, mint),
+      createMintToInstruction(mint, ata, ctx.funder.publicKey, amount),
+    ],
+    [ctx.funder],
+  );
+}
+
 const STATUS_COLOR: Record<string, (s: string) => string> = {
   requested: c.yellow,
   attested: c.blue,
@@ -394,6 +413,7 @@ const COMMANDS: Record<string, (ctx: Ctx, id: bigint) => Promise<void>> = {
   withdraw,
   "write-off": writeOff,
   status,
+  faucet,
 };
 
 async function main() {

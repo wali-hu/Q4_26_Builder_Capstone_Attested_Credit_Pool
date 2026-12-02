@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attested Credit Pool (devnet)</title>
+<style>
+  :root { --ink:#1b1f24; --muted:#5d6670; --line:#e3e6ea; --bg:#f7f8fa; --card:#fff; --accent:#3557d4;
+          --green:#1f8a4c; --red:#c23b3b; --amber:#a86b00; --violet:#7a3fb8; --blue:#2b6cb0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:12px; padding:14px 24px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0; }
+  .tag { font-size:12px; padding:2px 8px; border-radius:99px; background:#eef1fb; color:var(--accent); }
+  header .grow { flex:1; }
+  main { max-width:980px; margin:0 auto; padding:20px 24px 40px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card h2 { font-size:14px; margin:0 0 12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  input { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; min-width:0; }
+  input.addr { flex:1; font-family:ui-monospace,monospace; font-size:13px; }
+  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .tiles { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
+  .tile { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .tile .k { font-size:12px; color:var(--muted); }
+  .tile .v { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .tile.price .v { color:var(--green); }
+  .meta { color:var(--muted); font-size:13px; margin-top:10px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); font-size:14px; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  .st { font-weight:600; }
+  .requested{color:var(--amber)} .attested{color:var(--blue)} .drawn{color:var(--violet)} .repaid{color:var(--green)} .writtenOff{color:var(--red)}
+  #log { font:13px/1.5 ui-monospace,monospace; max-height:180px; overflow:auto; }
+  #log .ok { color:var(--green); } #log .err { color:var(--red); }
+  a { color:var(--accent); }
+  @media (max-width:760px){ .tiles{grid-template-columns:repeat(2,1fr)} .two{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<header>
+  <h1>Attested Credit Pool</h1><span class="tag">devnet</span>
+  <span class="grow"></span>
+  <span id="who" class="meta" style="margin:0"></span>
+  <button id="connect">Connect wallet</button>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Pool</h2>
+    <div class="row">
+      <input id="poolAddr" class="addr" spellcheck="false" placeholder="pool address">
+      <button id="load" class="ghost">Load</button>
+    </div>
+    <div class="tiles" style="margin-top:14px">
+      <div class="tile"><div class="k">Pool value V</div><div class="v" id="tV">-</div></div>
+      <div class="tile"><div class="k">Shares S</div><div class="v" id="tS">-</div></div>
+      <div class="tile price"><div class="k">Share price V/S</div><div class="v" id="tP">-</div></div>
+      <div class="tile"><div class="k">Idle USDC</div><div class="v" id="tI">-</div></div>
+      <div class="tile"><div class="k">Lent out</div><div class="v" id="tO">-</div></div>
+    </div>
+    <div class="meta" id="settings"></div>
+  </section>
+
+  <section class="two">
+    <div class="card">
+      <h2>Your position</h2>
+      <div id="me" class="meta" style="margin:0">Connect a wallet to see your balances.</div>
+    </div>
+    <div class="card">
+      <h2>Invest</h2>
+      <div class="row"><input id="depAmt" placeholder="USDC" size="10"><button id="deposit" disabled>Deposit</button></div>
+      <div class="row" style="margin-top:10px"><input id="wdAmt" placeholder="shares" size="10"><button id="withdraw" disabled>Withdraw</button></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Loans</h2>
+    <table>
+      <thead><tr><th>#</th><th>Amount</th><th>Collateral</th><th>Approvals</th><th>Fee</th><th>Status</th><th></th></tr></thead>
+      <tbody id="loans"><tr><td colspan="7" class="meta">Load a pool.</td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Activity</h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<!-- @solana/web3.js 1.98.4, pinned with a subresource integrity hash (same bytes as the npm package). -->
+<script src="https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js"
+        integrity="sha384-I45YF+S0YGWIolUyTksLk9TNtTqaDgZg8e6T1OoBoJvvFmphqYNIPZw3Kl0TkZNN"
+        crossorigin="anonymous"></script>
+<script type="module">
+import { makeClient, fmt, parseUsdc, USDC } from "./acp.js";
+
+const DEFAULT_POOL = "4V8EcUueqecQ3NmtWkgHGNhqDSgDtLUWuMxXe8BVsvVn"; // demo pool 2, see DEVNET.md
+const web3 = window.solanaWeb3;
+const idl = await (await fetch("./idl.json")).json();
+const connection = new web3.Connection("https://api.devnet.solana.com", "confirmed");
+const acp = makeClient(web3, idl, connection);
+const $ = (id) => document.getElementById(id);
+const short = (k) => k.toBase58().slice(0, 4) + ".." + k.toBase58().slice(-4);
+
+let provider = null, wallet = null, state = null;
+
+function log(html, cls = "") {
+  const d = document.createElement("div");
+  d.className = cls;
+  d.innerHTML = `${new Date().toLocaleTimeString()}  ${html}`;
+  $("log").prepend(d);
+}
+
+function render() {
+  const s = state;
+  const p = s.pool;
+  $("tV").textContent = fmt(s.value);
+  $("tS").textContent = fmt(s.supply);
+  $("tP").textContent = s.supply > 0n ? fmt((s.value * USDC) / s.supply) : "n/a";
+  $("tI").textContent = fmt(p.idle);
+  $("tO").textContent = fmt(p.outstanding);
+  $("settings").textContent =
+    `Committee ${p.committee.length} members, ${p.threshold} approvals needed · max LTV ${p.maxLtvBps / 100}% · ` +
+    `fee ${p.feeBps / 100}% · loan term ${p.loanTermSecs} s · attestor ${short(p.attestor)} · admin ${short(p.admin)}`;
+
+  const rows = s.loans.map((l) => {
+    const mine = s.me && s.me.member >= 0;
+    const already = mine && (l.approvals >> s.me.member) & 1;
+    const can = mine && l.status === "attested" && !already;
+    const title = !wallet ? "connect a wallet" : !mine ? "only committee members approve" :
+      l.status !== "attested" ? "only attested loans can be approved" : already ? "you approved this loan" : "";
+    return `<tr><td>${l.nonce}</td><td>${fmt(l.amount)}</td><td>${fmt(l.collateral)}</td>
+      <td>${l.approvalCount} / ${p.threshold}</td><td>${fmt(l.fee)}</td>
+      <td class="st ${l.status}">${l.status}</td>
+      <td><button class="ghost" data-loan="${l.address.toBase58()}" ${can ? "" : "disabled"} title="${title}">Approve</button></td></tr>`;
+  });
+  $("loans").innerHTML = rows.join("") || `<tr><td colspan="7" class="meta">No loans yet.</td></tr>`;
+  for (const b of document.querySelectorAll("button[data-loan]")) b.onclick = () => approve(b.dataset.loan);
+
+  if (s.me) {
+    const worth = s.supply > 0n ? (s.me.shares * s.value) / s.supply : 0n;
+    const role = s.me.member >= 0 ? `committee member ${s.me.member + 1}` : "investor";
+    $("me").innerHTML = `Role: <b>${role}</b><br>USDC: <b>${fmt(s.me.usdc)}</b><br>
+      Shares: <b>${fmt(s.me.shares)}</b> (worth ${fmt(worth)} USDC)`;
+  }
+  $("deposit").disabled = !wallet;
+  $("withdraw").disabled = !wallet;
+}
+
+async function load() {
+  try {
+    state = await acp.loadPool($("poolAddr").value.trim(), wallet);
+    render();
+  } catch (e) {
+    log(`load failed: ${e.message}`, "err");
+  }
+}
+
+async function run(label, build) {
+  try {
+    const tx = await build();
+    const signed = await provider.signTransaction(tx);
+    log(`${label}: sent, waiting for confirmation...`);
+    const sig = await acp.sendSigned(signed);
+    log(`${label}: <a target="_blank" href="https://explorer.solana.com/tx/${sig}?cluster=devnet">${sig.slice(0, 16)}...</a>`, "ok");
+  } catch (e) {
+    log(`${label}: refused, ${e.message}`, "err");
+  }
+  await load();
+}
+
+const approve = (loan) => run("approve", () => acp.approveTx(wallet, state, new web3.PublicKey(loan)));
+$("deposit").onclick = () => {
+  const amt = parseUsdc($("depAmt").value);
+  run(`deposit ${fmt(amt)} USDC`, () => acp.depositTx(wallet, state, amt));
+};
+$("withdraw").onclick = () => {
+  const sh = parseUsdc($("wdAmt").value);
+  run(`withdraw ${fmt(sh)} shares`, () => acp.withdrawTx(wallet, state, sh));
+};
+
+$("connect").onclick = async () => {
+  provider = window.phantom?.solana ?? window.solflare ?? window.backpack ?? window.solana;
+  if (!provider) return log("No Solana wallet found. Install Phantom or Solflare and set it to devnet.", "err");
+  await provider.connect();
+  wallet = provider.publicKey;
+  $("who").textContent = short(wallet);
+  $("connect").textContent = "Connected";
+  $("connect").disabled = true;
+  log(`wallet ${wallet.toBase58()} connected`);
+  await load();
+};
+$("load").onclick = load;
+
+$("poolAddr").value = new URLSearchParams(location.search).get("pool") ?? DEFAULT_POOL;
+await load();
+</script>
+</body>
+</html>

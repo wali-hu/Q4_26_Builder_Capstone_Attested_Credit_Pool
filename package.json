@@ -4,7 +4,9 @@
   "license": "ISC",
   "scripts": {
     "devnet:e2e": "tsx scripts/devnet-e2e.ts",
-    "acp": "tsx scripts/acp.ts"
+    "acp": "tsx scripts/acp.ts",
+    "web": "cd web && python3 -m http.server 8080",
+    "web:check": "tsx scripts/web-check.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.1.2",

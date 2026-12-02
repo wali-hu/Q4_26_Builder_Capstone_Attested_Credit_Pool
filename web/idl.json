@@ -1,0 +1,1542 @@
+{
+  "address": "GUJqaYpPjLxVzw28dybQv3cScZUZVmxzqfaCzaA2V2Dm",
+  "metadata": {
+    "name": "attested_credit_pool",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Attested Credit Pool: a USDC lending pool where a loan pays out only after attestation, committee approval and an LTV check"
+  },
+  "instructions": [
+    {
+      "name": "approve_loan",
+      "docs": [
+        "IX-05: a committee member approves an attested loan."
+      ],
+      "discriminator": [
+        223,
+        27,
+        77,
+        138,
+        94,
+        172,
+        21,
+        209
+      ],
+      "accounts": [
+        {
+          "name": "member",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "Pool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "loan",
+          "docs": [
+            "Real loan PDA (own seeds) of THIS pool (has_one), see IX-04."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.pool",
+                "account": "Loan"
+              },
+              {
+                "kind": "account",
+                "path": "loan.borrower",
+                "account": "Loan"
+              },
+              {
+                "kind": "account",
+                "path": "loan.nonce",
+                "account": "Loan"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "attest_collateral",
+      "docs": [
+        "IX-04: the pool's attestor records the collateral value."
+      ],
+      "discriminator": [
+        116,
+        236,
+        7,
+        141,
+        170,
+        29,
+        173,
+        74
+      ],
+      "accounts": [
+        {
+          "name": "attestor",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "docs": [
+            "REQ-15: only this pool's attestor."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "Pool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "loan",
+          "docs": [
+            "Seeds from the loan's own stored fields prove it is a real loan PDA of this program;",
+            "`has_one = pool` then binds it to THIS pool (REQ-77). Seeds run before has_one, so seeds",
+            "built from `pool.key()` would give a generic 2006 instead of WrongPool (F5)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.pool",
+                "account": "Loan"
+              },
+              {
+                "kind": "account",
+                "path": "loan.borrower",
+                "account": "Loan"
+              },
+              {
+                "kind": "account",
+                "path": "loan.nonce",
+                "account": "Loan"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "collateral_value",
+          "type": "u64"
+        },
+        {
+          "name": "evidence_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_pool",
+      "docs": [
+        "IX-01: fund admin opens a pool with fixed settings."
+      ],
+      "discriminator": [
+        233,
+        146,
+        209,
+        142,
+        207,
+        104,
+        64,
+        188
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "usdc_mint",
+          "docs": [
+            "Classic SPL Token mint only (REQ-55): `Account<Mint>` checks owner == Token program,",
+            "so a Token-2022 mint fails with Anchor 3007 before anything is created."
+          ]
+        },
+        {
+          "name": "pool",
+          "docs": [
+            "One pool per (admin, pool_id) (REQ-09): a second `init` at the same address fails in",
+            "the System program with AccountAlreadyInUse."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "admin"
+              },
+              {
+                "kind": "arg",
+                "path": "pool_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "share_mint",
+          "docs": [
+            "Pool shares: same decimals as the stablecoin, only the pool PDA can mint."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  104,
+                  97,
+                  114,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "docs": [
+            "The pool's stablecoin vault = ATA(pool, usdc_mint). `init_if_needed` because anyone can",
+            "pre-create an ATA address; Anchor still checks its mint and authority."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "pool_id",
+          "type": "u64"
+        },
+        {
+          "name": "attestor",
+          "type": "pubkey"
+        },
+        {
+          "name": "committee",
+          "type": {
+            "vec": "pubkey"
+          }
+        },
+        {
+          "name": "threshold",
+          "type": "u8"
+        },
+        {
+          "name": "max_ltv_bps",
+          "type": "u16"
+        },
+        {
+          "name": "fee_bps",
+          "type": "u16"
+        },
+        {
+          "name": "loan_term_secs",
+          "type": "i64"
+        },
+        {
+          "name": "max_attestation_age_secs",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "deposit",
+      "docs": [
+        "IX-02: investor deposits the stablecoin for shares."
+      ],
+      "discriminator": [
+        242,
+        35,
+        198,
+        137,
+        82,
+        225,
+        242,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "investor",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "Pool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "docs": [
+            "REQ-49: only the pool's own stablecoin. Checked before the vault and user accounts."
+          ]
+        },
+        {
+          "name": "share_mint",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "docs": [
+            "here because Anchor deserializes every typed account before any constraint runs: with a",
+            "typed vault, a fake mint (whose vault does not exist) would fail with 3012 instead of",
+            "WrongMint. The Token program checks mint and owner again in the transfer."
+          ],
+          "writable": true
+        },
+        {
+          "name": "investor_usdc",
+          "writable": true
+        },
+        {
+          "name": "investor_shares",
+          "docs": [
+            "Created on the first deposit (the investor pays the rent)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "investor"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "share_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "draw_loan",
+      "docs": [
+        "IX-06: the borrower draws an approved loan."
+      ],
+      "discriminator": [
+        137,
+        253,
+        26,
+        124,
+        219,
+        121,
+        115,
+        59
+      ],
+      "accounts": [
+        {
+          "name": "borrower",
+          "signer": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "Pool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "loan",
+          "docs": [
+            "Real loan PDA of THIS pool (REQ-77), drawn only by its own borrower (REQ-25)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.pool",
+                "account": "Loan"
+              },
+              {
+                "kind": "account",
+                "path": "loan.borrower",
+                "account": "Loan"
+              },
+              {
+                "kind": "account",
+                "path": "loan.nonce",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "docs": [
+            "REQ-49"
+          ]
+        },
+        {
+          "name": "vault",
+          "docs": [
+            "(see IX-02). The Token program checks mint and owner in the transfer."
+          ],
+          "writable": true
+        },
+        {
+          "name": "borrower_usdc",
+          "docs": [
+            "REQ-45: the pool's USDC can only go to the borrower's own account."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "repay_loan",
+      "docs": [
+        "IX-07: the borrower repays principal plus the fee."
+      ],
+      "discriminator": [
+        224,
+        93,
+        144,
+        77,
+        61,
+        17,
+        137,
+        54
+      ],
+      "accounts": [
+        {
+          "name": "borrower",
+          "signer": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "Pool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "loan",
+          "docs": [
+            "Real loan PDA of THIS pool (REQ-77), repaid only by its own borrower (REQ-33)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.pool",
+                "account": "Loan"
+              },
+              {
+                "kind": "account",
+                "path": "loan.borrower",
+                "account": "Loan"
+              },
+              {
+                "kind": "account",
+                "path": "loan.nonce",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "docs": [
+            "REQ-49"
+          ]
+        },
+        {
+          "name": "vault",
+          "docs": [
+            "(see IX-02). The Token program checks mint and owner in the transfer."
+          ],
+          "writable": true
+        },
+        {
+          "name": "borrower_usdc",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "request_loan",
+      "docs": [
+        "IX-03: any wallet requests a loan with an evidence hash."
+      ],
+      "discriminator": [
+        120,
+        2,
+        7,
+        7,
+        1,
+        219,
+        235,
+        187
+      ],
+      "accounts": [
+        {
+          "name": "borrower",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "docs": [
+            "Read only: requests do not write-lock the pool, so they never contend with each other."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "Pool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "docs": [
+            "One loan per (pool, borrower, nonce); the borrower picks the nonce."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "borrower"
+              },
+              {
+                "kind": "arg",
+                "path": "nonce"
+              }
+            ]
+          }
+        },
+        {
+          "name": "evidence",
+          "docs": [
+            "REQ-61: one evidence hash per pool. A reused hash hits an existing address and the",
+            "System program refuses the second `init` with AccountAlreadyInUse."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  118,
+                  105,
+                  100,
+                  101,
+                  110,
+                  99,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "arg",
+                "path": "evidence_hash"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "evidence_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "withdraw",
+      "docs": [
+        "IX-08: investor burns shares for the stablecoin."
+      ],
+      "discriminator": [
+        183,
+        18,
+        70,
+        156,
+        148,
+        109,
+        161,
+        34
+      ],
+      "accounts": [
+        {
+          "name": "investor",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "Pool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "docs": [
+            "REQ-49"
+          ]
+        },
+        {
+          "name": "share_mint",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "docs": [
+            "(see IX-02). The Token program checks mint and owner in the transfer."
+          ],
+          "writable": true
+        },
+        {
+          "name": "investor_usdc",
+          "docs": [
+            "REQ-45: the payout can only go to the investor's own account."
+          ],
+          "writable": true
+        },
+        {
+          "name": "investor_shares",
+          "docs": [
+            "investor with no share account who passes a fake mint must still get WrongMint, not",
+            "3012. Owner program, mint and owner are checked at the top of the handler, and the",
+            "Token program's burn checks them again."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "shares",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "write_off_loan",
+      "docs": [
+        "IX-09: fund admin writes off an overdue loan."
+      ],
+      "discriminator": [
+        48,
+        159,
+        110,
+        65,
+        250,
+        223,
+        92,
+        44
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "docs": [
+            "REQ-72: only this pool's admin."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "Pool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "loan",
+          "docs": [
+            "Real loan PDA of THIS pool (REQ-77), see IX-04."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.pool",
+                "account": "Loan"
+              },
+              {
+                "kind": "account",
+                "path": "loan.borrower",
+                "account": "Loan"
+              },
+              {
+                "kind": "account",
+                "path": "loan.nonce",
+                "account": "Loan"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "EvidenceRecord",
+      "discriminator": [
+        221,
+        242,
+        76,
+        137,
+        184,
+        94,
+        80,
+        225
+      ]
+    },
+    {
+      "name": "Loan",
+      "discriminator": [
+        20,
+        195,
+        70,
+        117,
+        165,
+        227,
+        182,
+        1
+      ]
+    },
+    {
+      "name": "Pool",
+      "discriminator": [
+        241,
+        154,
+        109,
+        4,
+        17,
+        177,
+        109,
+        188
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "InvalidThreshold",
+      "msg": "Threshold must be between 1 and the committee size"
+    },
+    {
+      "code": 6001,
+      "name": "CommitteeTooLarge",
+      "msg": "The committee has more than 5 members"
+    },
+    {
+      "code": 6002,
+      "name": "DuplicateMember",
+      "msg": "The committee lists the same wallet twice"
+    },
+    {
+      "code": 6003,
+      "name": "InvalidLtv",
+      "msg": "Max LTV must be between 1 and 10,000 bps"
+    },
+    {
+      "code": 6004,
+      "name": "FeeTooHigh",
+      "msg": "Fee rate is above 2,000 bps"
+    },
+    {
+      "code": 6005,
+      "name": "AttestorIsAdmin",
+      "msg": "The attestor cannot be the fund admin"
+    },
+    {
+      "code": 6006,
+      "name": "AttestorInCommittee",
+      "msg": "The attestor cannot be a committee member"
+    },
+    {
+      "code": 6007,
+      "name": "InvalidTerm",
+      "msg": "Loan term must be positive"
+    },
+    {
+      "code": 6008,
+      "name": "InvalidAttestationAge",
+      "msg": "Max attestation age must be positive"
+    },
+    {
+      "code": 6009,
+      "name": "ZeroAmount",
+      "msg": "Amount must be greater than zero"
+    },
+    {
+      "code": 6010,
+      "name": "ZeroShares",
+      "msg": "Deposit would issue zero shares"
+    },
+    {
+      "code": 6011,
+      "name": "WrongMint",
+      "msg": "Token mint is not the pool's stablecoin"
+    },
+    {
+      "code": 6012,
+      "name": "NotAttestor",
+      "msg": "Signer is not the pool's attestor"
+    },
+    {
+      "code": 6013,
+      "name": "EvidenceMismatch",
+      "msg": "Evidence hash does not match the loan request"
+    },
+    {
+      "code": 6014,
+      "name": "AlreadyAttested",
+      "msg": "Loan is already attested"
+    },
+    {
+      "code": 6015,
+      "name": "SelfAttestation",
+      "msg": "The attestor cannot attest their own loan"
+    },
+    {
+      "code": 6016,
+      "name": "WrongPool",
+      "msg": "Loan belongs to another pool"
+    },
+    {
+      "code": 6017,
+      "name": "NotCommitteeMember",
+      "msg": "Signer is not a committee member"
+    },
+    {
+      "code": 6018,
+      "name": "AlreadyApproved",
+      "msg": "Member already approved this loan"
+    },
+    {
+      "code": 6019,
+      "name": "NotAttested",
+      "msg": "Loan collateral is not attested"
+    },
+    {
+      "code": 6020,
+      "name": "InvalidLoanStatus",
+      "msg": "Action not allowed in the loan's current status"
+    },
+    {
+      "code": 6021,
+      "name": "SelfApproval",
+      "msg": "A committee member cannot approve their own loan"
+    },
+    {
+      "code": 6022,
+      "name": "NotBorrower",
+      "msg": "Signer is not the loan's borrower"
+    },
+    {
+      "code": 6023,
+      "name": "NotEnoughApprovals",
+      "msg": "Loan has fewer approvals than the threshold"
+    },
+    {
+      "code": 6024,
+      "name": "LtvExceeded",
+      "msg": "Loan amount exceeds the max LTV of the collateral"
+    },
+    {
+      "code": 6025,
+      "name": "InsufficientLiquidity",
+      "msg": "Not enough idle liquidity in the pool"
+    },
+    {
+      "code": 6026,
+      "name": "AttestationExpired",
+      "msg": "Attestation is older than the pool's max age"
+    },
+    {
+      "code": 6027,
+      "name": "LoanNotDrawn",
+      "msg": "Loan is not drawn"
+    },
+    {
+      "code": 6028,
+      "name": "InsufficientShares",
+      "msg": "Not enough shares"
+    },
+    {
+      "code": 6029,
+      "name": "ZeroPayout",
+      "msg": "Withdrawal would pay zero"
+    },
+    {
+      "code": 6030,
+      "name": "NotAdmin",
+      "msg": "Signer is not the pool's fund admin"
+    },
+    {
+      "code": 6031,
+      "name": "NotYetDue",
+      "msg": "Loan is not yet past its due date"
+    },
+    {
+      "code": 6032,
+      "name": "MathOverflow",
+      "msg": "Math overflow"
+    },
+    {
+      "code": 6033,
+      "name": "PoolValueZero",
+      "msg": "Pool has shares outstanding and zero value"
+    }
+  ],
+  "types": [
+    {
+      "name": "EvidenceRecord",
+      "docs": [
+        "PDA [\"evidence\", pool, evidence_hash]. Created by IX-03; its existence refuses a reused hash."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Loan",
+      "docs": [
+        "PDA [\"loan\", pool, borrower, nonce.to_le_bytes()]. Created by IX-03."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "nonce",
+            "type": "u64"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "evidence_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "collateral_value",
+            "type": "u64"
+          },
+          {
+            "name": "approvals",
+            "docs": [
+              "Bitmap: bit i = committee[i] approved."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "approval_count",
+            "type": "u8"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "LoanStatus"
+              }
+            }
+          },
+          {
+            "name": "requested_at",
+            "type": "i64"
+          },
+          {
+            "name": "attested_at",
+            "type": "i64"
+          },
+          {
+            "name": "drawn_at",
+            "type": "i64"
+          },
+          {
+            "name": "due_at",
+            "type": "i64"
+          },
+          {
+            "name": "closed_at",
+            "docs": [
+              "Repaid or written off."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LoanStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Requested"
+          },
+          {
+            "name": "Attested"
+          },
+          {
+            "name": "Drawn"
+          },
+          {
+            "name": "Repaid"
+          },
+          {
+            "name": "WrittenOff"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pool",
+      "docs": [
+        "PDA [\"pool\", admin, pool_id.to_le_bytes()]. Created by IX-01."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "pool_id",
+            "type": "u64"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "share_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "attestor",
+            "type": "pubkey"
+          },
+          {
+            "name": "committee",
+            "type": {
+              "array": [
+                "pubkey",
+                5
+              ]
+            }
+          },
+          {
+            "name": "committee_len",
+            "type": "u8"
+          },
+          {
+            "name": "threshold",
+            "type": "u8"
+          },
+          {
+            "name": "max_ltv_bps",
+            "type": "u16"
+          },
+          {
+            "name": "fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "loan_term_secs",
+            "type": "i64"
+          },
+          {
+            "name": "max_attestation_age_secs",
+            "type": "i64"
+          },
+          {
+            "name": "idle_usdc",
+            "docs": [
+              "Recorded idle stablecoin (never the vault balance)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_outstanding",
+            "docs": [
+              "Principal lent out, not repaid or written off."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "share_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}
