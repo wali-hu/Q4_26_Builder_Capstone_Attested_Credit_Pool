@@ -36,6 +36,13 @@ without trusting the fund's records.
 The program refuses self-dealing by one wallet: the attestor cannot be the admin or a committee member,
 cannot attest their own loan, and a member cannot approve their own loan.
 
+## Architecture
+
+![Architecture](docs/architecture.png)
+
+Source: [docs/architecture.excalidraw](docs/architecture.excalidraw) (open it at excalidraw.com), generated
+by `python3 docs/architecture.py`, which also checks that no arrow crosses another arrow or a box.
+
 ## Flow
 
 ```mermaid
@@ -181,7 +188,7 @@ runs the UI's client code against devnet with the demo keypairs.
 | `docs/SPEC.md` | requirements, decisions F1 to F10 |
 | `scripts/` | `acp.ts` (step commands), `devnet-e2e.ts` (one-go run), `web-check.ts` |
 | `web/` | single-page UI (`index.html`, `acp.js`, `idl.json`) |
-| `docs/architecture.excalidraw` | architecture diagram |
+| `docs/architecture.excalidraw` | architecture diagram (PNG and SVG previews next to it) |
 | `DEVNET.md`, `DECK.md`, `VIDEO_SCRIPT.md` | devnet record, pitch deck outline, video script |
 
 ## Known limitations (v1)
