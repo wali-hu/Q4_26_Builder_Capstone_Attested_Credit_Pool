@@ -1,45 +1,188 @@
 # Attested Credit Pool
 
-A USDC lending pool on Solana where a loan pays out only after three independent checks: an attestor
-records the value of the borrower's collateral, a committee approves the loan up to a threshold, and
-the program checks the loan against the pool's max loan-to-value. Investors deposit USDC for pool shares;
-repaid fees raise the share value, written-off loans lower it.
+A USDC lending pool on Solana for a private credit fund, where a loan pays out only after its evidence
+has been checked by named wallets and by the program itself. A borrower requests a loan with the hash of
+its collateral documents, the pool's attestor records the collateral value against that same hash,
+credit committee members approve up to a threshold, and the program checks the loan-to-value limit and
+the age of the attestation before any USDC leaves the vault. Investors deposit USDC for pool shares and
+earn the fee borrowers pay; a loan that is not repaid can be written off after its due date.
 
-Turbin3 Builders Cohort Q4 2026 capstone. Anchor 1.1.2. Testnet only (devnet), no mainnet deployment.
+Turbin3 Builders Cohort Q4 2026 capstone (Team World Labs: Muhammad Abdullah, `wali-hu`).
+Anchor 1.1.2, devnet only, no mainnet deployment.
 
-Program ID (devnet): `GUJqaYpPjLxVzw28dybQv3cScZUZVmxzqfaCzaA2V2Dm`. Deployment and a full end-to-end
-run with every transaction signature: [DEVNET.md](DEVNET.md).
+## The problem
+
+A private credit fund pays out a loan after a valuer checks the collateral and a credit committee signs
+off. Today that trail lives in the fund's own spreadsheets, emails and PDF files. Investors and auditors
+see it only in periodic reports and have to trust that the fund followed its own rules: that the
+collateral was really valued, that enough committee members approved, that the loan stayed within the
+LTV limit.
+
+This program turns each of those steps into a wallet-signed, timestamped on-chain record, and lets the
+program, not the fund, refuse a payout that breaks a rule. An auditor can check every loan on-chain
+without trusting the fund's records.
+
+## Actors
+
+| Actor | Signs | Role |
+|---|---|---|
+| Fund admin | `create_pool`, `write_off_loan` | Creates the pool and fixes its rules; writes off loans past their due date |
+| Attestor (custodian or licensed valuer) | `attest_collateral` | Checks the documents behind the evidence hash and records the collateral value |
+| Credit committee member (up to 5) | `approve_loan` | Approves attested loans; the pool needs `threshold` approvals |
+| Borrower (SME) | `request_loan`, `draw_loan`, `repay_loan` | Requests with an evidence hash, draws the USDC, repays amount + fee |
+| Investor (LP) | `deposit`, `withdraw` | Deposits USDC for shares, withdraws at the current share price |
+| Auditor | nothing | Reads every pool and loan account on-chain |
+
+The program refuses self-dealing by one wallet: the attestor cannot be the admin or a committee member,
+cannot attest their own loan, and a member cannot approve their own loan.
+
+## Flow
+
+```mermaid
+flowchart LR
+    A[Fund admin] -->|create_pool| P[(Pool + vault)]
+    I[Investor] -->|deposit USDC, get shares| P
+    B[Borrower] -->|request_loan + evidence hash| L[Loan: Requested]
+    T[Attestor] -->|attest_collateral| L2[Loan: Attested]
+    L --> L2
+    C[Committee x threshold] -->|approve_loan| L2
+    L2 -->|draw_loan: LTV, age, approvals, liquidity checked| D[Loan: Drawn]
+    P -->|USDC to borrower| D
+    D -->|repay_loan: amount + fee| R[Loan: Repaid]
+    D -->|write_off_loan after due date| W[Loan: WrittenOff]
+    R -->|fee raises share price| P
+    W -->|loss lowers share price| P
+    P -->|withdraw: burn shares| I
+```
+
+Loan status, with the one allowed "from" status per action:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Requested: request_loan
+    Requested --> Attested: attest_collateral
+    Attested --> Attested: approve_loan (one bit per member)
+    Attested --> Drawn: draw_loan (approvals >= threshold)
+    Drawn --> Repaid: repay_loan
+    Drawn --> WrittenOff: write_off_loan (now > due_at)
+    Repaid --> [*]
+    WrittenOff --> [*]
+```
+
+`V` (pool value) = recorded idle USDC + outstanding principal, never the vault balance, so USDC sent
+straight to the vault does not move the share price. `S` = share supply. A draw moves USDC from idle to
+outstanding (V unchanged), a repayment adds the fee to V, a write-off removes the principal from V.
+
+## Accounts and seeds
+
+| Account | Address | Size | Rent paid by | Holds |
+|---|---|---|---|---|
+| `Pool` | PDA `["pool", admin, pool_id (u64 LE)]` | 344 bytes | admin | settings, committee, `idle_usdc`, `total_outstanding` |
+| Share mint | PDA `["shares", pool]`, mint authority = pool PDA | 82 bytes | admin | the pool's share token (same decimals as the stablecoin) |
+| Vault | ATA(pool PDA, USDC mint) | 165 bytes | admin | the pool's USDC; only the pool PDA can sign transfers out |
+| `Loan` | PDA `["loan", pool, borrower, nonce (u64 LE)]` | 180 bytes | borrower | amount, evidence hash, collateral value, approval bitmap, fee, status, timestamps |
+| `EvidenceRecord` | PDA `["evidence", pool, evidence_hash]` | 73 bytes | borrower | proof that a hash was used once in this pool |
+| Investor shares | ATA(investor, share mint) | 165 bytes | investor | the investor's shares (created on first deposit) |
+
+Every loan instruction binds the loan to the pool twice: the loan's own stored fields re-derive its PDA
+(seeds), and `has_one = pool` refuses a loan of another pool with `6016 WrongPool`. The share mint and the
+vault are pinned with `address = ... @ WrongPool` the same way.
 
 ## Instructions
 
-| # | Instruction | Signer | What it does |
-|---|---|---|---|
-| IX-01 | `create_pool` | fund admin | Pool PDA, share mint PDA, USDC vault (ATA of the pool), committee, threshold, LTV, fee, loan term, max attestation age |
-| IX-02 | `deposit` | investor | USDC into the vault, shares out: 1:1 first, then `floor(amount * S / V)` |
-| IX-03 | `request_loan` | borrower | Loan PDA plus an evidence record for the sha256 of the collateral documents |
-| IX-04 | `attest_collateral` | attestor | Records the collateral value for a requested loan |
-| IX-05 | `approve_loan` | committee member | One approval bit per member |
-| IX-06 | `draw_loan` | borrower | Pays out if attested, approved, within LTV, attestation fresh, enough idle USDC; fixes the fee and due date |
-| IX-07 | `repay_loan` | borrower | Amount + fee back into the vault; the fee raises the pool value |
-| IX-08 | `withdraw` | investor | Burns shares, pays `floor(shares * V / S)` from idle USDC |
-| IX-09 | `write_off_loan` | fund admin | After the due date, removes the loan from the pool value (no USDC moves) |
+| # | Instruction | Signer | Checks (error) | Effect |
+|---|---|---|---|---|
+| IX-01 | `create_pool` | fund admin | committee 1..5, no duplicates, 1 <= threshold <= members, LTV 1..10,000 bps, fee <= 2,000 bps, attestor not admin or member, term and age > 0, classic SPL mint | Pool, share mint, vault |
+| IX-02 | `deposit` | investor | amount > 0, right mint (6011), shares > 0 (6010), not V = 0 with S > 0 (6033) | USDC in; shares out: 1:1 first, then `floor(amount * S / V)` |
+| IX-03 | `request_loan` | borrower | amount > 0, evidence hash unused in this pool | Loan (Requested) + evidence record |
+| IX-04 | `attest_collateral` | attestor | pool's attestor (6012), same hash (6013), Requested only (6014), not own loan (6015), value > 0 | collateral value, `attested_at`; Attested |
+| IX-05 | `approve_loan` | committee member | member (6017), Attested only (6019 / 6020), once per member (6018), not own loan (6021) | approval bit + count |
+| IX-06 | `draw_loan` | borrower | Attested, approvals >= threshold (6023), `amount * 10,000 <= collateral * max_ltv` (6024), recorded idle >= amount (6025), attestation not older than max age (6026) | USDC to the borrower's own account; fee `ceil(amount * fee_bps / 10,000)`; `due_at = now + term`; Drawn |
+| IX-07 | `repay_loan` | borrower | Drawn only (6027 / 6020) | amount + fee into the vault; Repaid |
+| IX-08 | `withdraw` | investor | shares > 0, holds them (6028), payout > 0 (6029), payout <= recorded idle (6025) | burns shares, pays `floor(shares * V / S)` |
+| IX-09 | `write_off_loan` | fund admin | pool's admin (6030), Drawn only (6027), `now > due_at` (6031) | outstanding minus principal, no USDC moves; WrittenOff |
 
-`V` (pool value) = recorded idle USDC + outstanding principal, never the vault balance, so USDC sent
-straight to the vault does not move the share price. `S` = share supply.
+All math is checked, in u128 where it multiplies, and every rounding favours the pool. The full list of
+80 requirements with must-succeed / must-fail cases is [docs/SPEC.md](docs/SPEC.md).
 
-## Build and test
+## Devnet
+
+- Program: [`GUJqaYpPjLxVzw28dybQv3cScZUZVmxzqfaCzaA2V2Dm`](https://explorer.solana.com/address/GUJqaYpPjLxVzw28dybQv3cScZUZVmxzqfaCzaA2V2Dm?cluster=devnet)
+  (on-chain binary checked byte for byte against this build)
+- Demo pool 1, scripted run: [`GbmvyMtRokhZuJEGFsF6E9LdDXzyZG55RXAqmZbCEcWc`](https://explorer.solana.com/address/GbmvyMtRokhZuJEGFsF6E9LdDXzyZG55RXAqmZbCEcWc?cluster=devnet)
+- Demo pool 2, step-by-step commands and web UI: [`4V8EcUueqecQ3NmtWkgHGNhqDSgDtLUWuMxXe8BVsvVn`](https://explorer.solana.com/address/4V8EcUueqecQ3NmtWkgHGNhqDSgDtLUWuMxXe8BVsvVn?cluster=devnet)
+- Every transaction with its explorer link: [DEVNET.md](DEVNET.md)
+
+## Tests
 
 ```bash
-anchor build                                   # program + IDL
-cargo test --test spec                         # 81 spec tests (80 requirements + rules fuzz)
-cargo test --test verify -- --nocapture        # adversarial, limits, compute units, known limitations
+anchor build                                   # program + IDL (about 1 min incremental)
+cargo test --test spec                         # 81 spec tests: 80 requirements + two-pool rules fuzz
+cargo test --test verify -- --nocapture        # 29 tests: adversarial, limits, compute units, known limitations
 ```
 
-Devnet demo (needs `anchor build` first): `npm install && POOL_ID=<new id> npm run devnet:e2e`
-(details in [DEVNET.md](DEVNET.md)).
+Tests run in LiteSVM against the real `.so`. The spec tests were written before the code, from
+[docs/SPEC.md](docs/SPEC.md), and are never edited to make code pass. The verify suite adds attacks on top:
+the other pool's accounts (6016), substituted vaults, forged and re-initialised accounts, wrong token
+programs, u64::MAX inputs, a 5-of-5 committee, and the compute units of every instruction (all under
+60,000 CU). Each refusal test also checks that no watched account changed. A fresh reviewer that saw only
+the spec and the diff reviewed the program before devnet.
 
-The spec is `docs/SPEC.md`: every requirement with its must-succeed / must-fail cases and the test that
-checks it. The spec tests are never edited to make code pass.
+| Suite | Result |
+|---|---|
+| `cargo test --test spec` | 81 passed, 0 failed |
+| `cargo test --test verify` | 29 passed, 0 failed |
+
+## Demo on devnet
+
+Needs `anchor build` (the clients read `target/idl`) and `npm install`. The demo actors are fresh keypairs
+in `~/.config/solana/acp-demo/`, outside the repo; the funder wallet (default
+`~/.config/solana/turbin3.json`, override with `FUNDER_KEYPAIR`) gives each 0.05 SOL and is the mint
+authority of a test USDC mint.
+
+**Step by step** (one instruction per command, coloured output):
+
+```bash
+./acp setup --pool 3                              # fund actors, test USDC mint, give USDC
+./acp create-pool --term 60                       # committee 3, threshold 2, LTV 60%, fee 2%
+./acp deposit --who investor1 --amount 3000
+./acp request --nonce 1 --amount 1000
+./acp attest  --nonce 1 --collateral 2000
+./acp approve --nonce 1 --who member1
+./acp approve --nonce 1 --who member2
+./acp draw    --nonce 1
+./acp repay   --nonce 1
+./acp withdraw --who investor1 --shares 1000
+./acp write-off --nonce 2 --wait                  # for a drawn loan, after its due date
+./acp status                                      # V, S, share price, every loan, every investor
+```
+
+**In one go:** `POOL_ID=<new id> npm run devnet:e2e` runs the whole flow and writes every signature to
+`logs/`.
+
+**Web UI** (wallet connect, pool status, deposit, approve, withdraw):
+
+```bash
+./acp faucet --pool 2 --to <your wallet address>  # test USDC + 0.05 SOL for a browser wallet
+npm run web                                       # http://localhost:8080 (wallet set to devnet)
+```
+
+To approve from the browser, the connected wallet must be a committee member, for example the demo
+`member1` keypair imported into the wallet. `npm run web:check -- --pool 2 --nonce <attested loan>`
+runs the UI's client code against devnet with the demo keypairs.
+
+## Repository
+
+| Path | What |
+|---|---|
+| `programs/attested_credit_pool/src/` | the Anchor program (9 instructions, `state.rs`, `error.rs`, `math.rs`) |
+| `programs/attested_credit_pool/tests/spec/` | spec tests, one per requirement, and the rules fuzz |
+| `programs/attested_credit_pool/tests/verify/` | adversarial, limits, compute units, known limitations |
+| `docs/SPEC.md` | requirements, decisions F1 to F10 |
+| `scripts/` | `acp.ts` (step commands), `devnet-e2e.ts` (one-go run), `web-check.ts` |
+| `web/` | single-page UI (`index.html`, `acp.js`, `idl.json`) |
+| `docs/architecture.excalidraw` | architecture diagram |
+| `DEVNET.md`, `DECK.md`, `VIDEO_SCRIPT.md` | devnet record, pitch deck outline, video script |
 
 ## Known limitations (v1)
 
