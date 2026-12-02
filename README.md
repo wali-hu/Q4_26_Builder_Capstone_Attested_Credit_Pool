@@ -54,7 +54,8 @@ roadmap below.
    one drawn loan of 1,000 with a fee of 10. A sniper deposits 100,000 right before the repayment and
    withdraws right after: the sniper gains 9.900990 USDC, the investor who funded the loan for its whole
    term gains 0.099010 USDC. Limits today: the fee is at most 20% per loan (`fee_bps <= 2,000`) and
-   withdrawals are capped by idle USDC.
+   withdrawals are capped by idle USDC. The devnet demo pool uses a fee of 200 bps (2%).
+   **Erratum:** RT-17 says 2%, the tested cap (REQ-08) is 2,000 bps = 20%; fee sniping grows with the fee.
 2. **Loss dodging before a write-off (B2).** Once a loan is past its due date, anyone can see it may be
    written off. An investor can withdraw first and leave the loss to the investors who stay. Only idle
    USDC can be withdrawn, which limits it, but does not stop it.
