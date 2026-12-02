@@ -82,6 +82,14 @@ Final state: loan 1 `repaid`, loan 2 `writtenOff`; idle 3516, outstanding 0, V 3
 | loan 1 (PDA) | [`Dz238vsJbpRHTEFiW9ENVYk4aCBVgmWvZdgRCtYyNh8C`](https://explorer.solana.com/address/Dz238vsJbpRHTEFiW9ENVYk4aCBVgmWvZdgRCtYyNh8C?cluster=devnet) |
 | loan 2 (PDA) | [`EMsZLaSQdwdXVhdYqB7PpYWwy9jpZNjic8jEXXTA8ce3`](https://explorer.solana.com/address/EMsZLaSQdwdXVhdYqB7PpYWwy9jpZNjic8jEXXTA8ce3?cluster=devnet) |
 
+## Step-by-step commands (`./acp`, pool id 2)
+
+The same flow was run again one command at a time with `./acp` (scripts/acp.ts), the client used in
+the video. Pool 2: [`4V8EcUueqecQ3NmtWkgHGNhqDSgDtLUWuMxXe8BVsvVn`](https://explorer.solana.com/address/4V8EcUueqecQ3NmtWkgHGNhqDSgDtLUWuMxXe8BVsvVn?cluster=devnet).
+A write-off sent before the due date was refused by the program with `6031 NotYetDue`; after the
+60 s term it went through. Final `./acp status`: loan 1 repaid, loan 2 writtenOff, V 3,516, S 4,000,
+share price 0.879 USDC (same numbers as the scripted run).
+
 ## Run it again
 
 ```bash

@@ -3,7 +3,8 @@
   "private": true,
   "license": "ISC",
   "scripts": {
-    "devnet:e2e": "tsx scripts/devnet-e2e.ts"
+    "devnet:e2e": "tsx scripts/devnet-e2e.ts",
+    "acp": "tsx scripts/acp.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.1.2",
