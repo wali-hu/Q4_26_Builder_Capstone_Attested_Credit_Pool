@@ -301,3 +301,16 @@ draw fail with MathOverflow. Spec only refuses `<= 0`. Option for later: an uppe
     padhta hai (Clock account, byte 32 se i64 `unix_timestamp`) aur `now > due_at` hone tak rukta hai.
   - Draw pe V nahi badalta (idle se outstanding), repay pe fee jitna barhta hai, write-off pe outstanding jitna
     girta hai. Table mein har step ke baad V aur S likha hai.
+
+### Days 9 to 11 work, done 2 Dec 2026 (demo surface + docs)
+- RT-17 erratum in README (cap stays 2,000 bps, SPEC-final untouched). Commit 78be09d.
+- `./acp` step commands (scripts/acp.ts + lib.ts), coloured, errors decoded from the IDL; tested on devnet
+  pool 2 including a refused early write-off (6031). Commit ab5b71b.
+- Web UI `web/` (no bundler; web3.js 1.98.4 from unpkg with SRI, same bytes as npm). `scripts/web-check.ts`
+  runs web/acp.js in Node with the demo keypairs: 13/13 PASS (decoding = Anchor's decoder, deposit,
+  approve, refused second approve 6018, withdraw). Not yet clicked through with a real browser wallet.
+  `./acp faucet` funds a browser wallet. Commit ca40266.
+- README final (problem, actors, Mermaid flow and status, accounts and seeds, instructions, devnet, tests,
+  demo). Commit 6c4a9c6. Architecture diagram docs/architecture.excalidraw + png + generator with a
+  no-crossing check. Commit 2ec664f. DECK.md (10 slides). Commit c007c8d. VIDEO_SCRIPT.md. Commit c6ff0e6.
+- Devnet demo pools: 1 (scripted), 2 (commands + web check). Pool 3 is reserved for the video recording.
