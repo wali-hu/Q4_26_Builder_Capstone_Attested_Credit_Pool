@@ -23,14 +23,17 @@ pub struct Deposit<'info> {
     #[account(address = pool.usdc_mint @ CreditPoolError::WrongMint)]
     pub usdc_mint: Box<Account<'info, Mint>>,
 
-    #[account(mut, address = pool.share_mint)]
+    #[account(mut, address = pool.share_mint @ CreditPoolError::WrongPool)]
     pub share_mint: Box<Account<'info, Mint>>,
 
     /// CHECK: the exact address ATA(pool, pool.usdc_mint), created in IX-01. Not deserialized
     /// here because Anchor deserializes every typed account before any constraint runs: with a
     /// typed vault, a fake mint (whose vault does not exist) would fail with 3012 instead of
     /// WrongMint. The Token program checks mint and owner again in the transfer.
-    #[account(mut, address = get_associated_token_address(&pool.key(), &pool.usdc_mint))]
+    #[account(
+        mut,
+        address = get_associated_token_address(&pool.key(), &pool.usdc_mint) @ CreditPoolError::WrongPool,
+    )]
     pub vault: UncheckedAccount<'info>,
 
     #[account(mut, token::mint = usdc_mint, token::authority = investor)]

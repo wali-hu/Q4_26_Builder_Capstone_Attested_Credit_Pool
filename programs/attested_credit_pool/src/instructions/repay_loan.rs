@@ -38,7 +38,10 @@ pub struct RepayLoan<'info> {
 
     /// CHECK: exact address ATA(pool, pool.usdc_mint); untyped so a fake mint gets WrongMint
     /// (see IX-02). The Token program checks mint and owner in the transfer.
-    #[account(mut, address = get_associated_token_address(&pool.key(), &pool.usdc_mint))]
+    #[account(
+        mut,
+        address = get_associated_token_address(&pool.key(), &pool.usdc_mint) @ CreditPoolError::WrongPool,
+    )]
     pub vault: UncheckedAccount<'info>,
 
     #[account(mut, token::mint = usdc_mint, token::authority = borrower)]

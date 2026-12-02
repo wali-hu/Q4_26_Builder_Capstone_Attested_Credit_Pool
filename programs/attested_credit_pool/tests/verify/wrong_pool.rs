@@ -1,7 +1,9 @@
 //! Decision F5 (Day 7): every instruction gets the other pool's pool / loan accounts, in both
-//! directions. Loan-bound instructions (IX-04, 05, 06, 07, 09) must fail with 6016 WrongPool.
-//! IX-02, IX-03 and IX-08 take no loan: a pool mixed with the other pool's share mint or PDAs is
-//! refused by the address / seeds checks (2012 / 2006). IX-01 creates its own pool: nothing to mix.
+//! directions. Every pool-bound account must fail with 6016 WrongPool: the loan (IX-04, 05, 06, 07,
+//! 09) through `has_one`, the share mint and vault (IX-02, 06, 07, 08) through `address @ WrongPool`
+//! (decision A1).
+//! IX-03 creates the loan and evidence PDAs from the pool key, so the other pool's addresses fail
+//! the seeds check (2006). IX-01 creates its own pool: nothing to mix.
 use crate::adv::*;
 use crate::common::*;
 use Who::*;
@@ -69,15 +71,15 @@ fn wrong_pool_deposit() {
     let w = &s.w;
     // P2 pool with P1's share mint and vault
     let ix = w.ix_deposit(w.key(Inv), s.p2.pool, w.usdc, s.p1.share_mint, s.p1.vault, w.usdc_ata(Inv), w.share_ata(&s.p1, Inv), u(100));
-    refused(&mut s, ix, Inv, Some(ADDRESS), "deposit: P2 pool with P1 share mint and vault");
+    refused(&mut s, ix, Inv, Some(WRONG_POOL), "deposit: P2 pool with P1 share mint and vault");
     let w = &s.w;
     // P1 pool with P2's share mint (P1 vault): shares of P2 minted for P1 money
     let ix = w.ix_deposit(w.key(Inv), s.p1.pool, w.usdc, s.p2.share_mint, s.p1.vault, w.usdc_ata(Inv), w.share_ata(&s.p2, Inv), u(100));
-    refused(&mut s, ix, Inv, Some(ADDRESS), "deposit: P1 pool with P2 share mint");
+    refused(&mut s, ix, Inv, Some(WRONG_POOL), "deposit: P1 pool with P2 share mint");
     let w = &s.w;
     // P1 pool and share mint, P2's vault
     let ix = w.ix_deposit(w.key(Inv), s.p1.pool, w.usdc, s.p1.share_mint, s.p2.vault, w.usdc_ata(Inv), w.share_ata(&s.p1, Inv), u(100));
-    refused(&mut s, ix, Inv, Some(ADDRESS), "deposit: P1 pool with P2 vault");
+    refused(&mut s, ix, Inv, Some(WRONG_POOL), "deposit: P1 pool with P2 vault");
 }
 
 #[test]
@@ -85,15 +87,15 @@ fn wrong_pool_withdraw() {
     let mut s = scene();
     let w = &s.w;
     let ix = w.ix_withdraw(w.key(Inv), s.p2.pool, w.usdc, s.p1.share_mint, s.p1.vault, w.usdc_ata(Inv), w.share_ata(&s.p1, Inv), u(100));
-    refused(&mut s, ix, Inv, Some(ADDRESS), "withdraw: P2 pool with P1 share mint and vault");
+    refused(&mut s, ix, Inv, Some(WRONG_POOL), "withdraw: P2 pool with P1 share mint and vault");
     let w = &s.w;
     // P2 shares burned to take P1 money
     let ix = w.ix_withdraw(w.key(Inv), s.p1.pool, w.usdc, s.p2.share_mint, s.p1.vault, w.usdc_ata(Inv), w.share_ata(&s.p2, Inv), u(100));
-    refused(&mut s, ix, Inv, Some(ADDRESS), "withdraw: P1 pool with P2 share mint");
+    refused(&mut s, ix, Inv, Some(WRONG_POOL), "withdraw: P1 pool with P2 share mint");
     let w = &s.w;
     // P1 shares burned, paid from P2's vault
     let ix = w.ix_withdraw(w.key(Inv), s.p1.pool, w.usdc, s.p1.share_mint, s.p2.vault, w.usdc_ata(Inv), w.share_ata(&s.p1, Inv), u(100));
-    refused(&mut s, ix, Inv, Some(ADDRESS), "withdraw: P1 pool paid from P2 vault");
+    refused(&mut s, ix, Inv, Some(WRONG_POOL), "withdraw: P1 pool paid from P2 vault");
 }
 
 #[test]

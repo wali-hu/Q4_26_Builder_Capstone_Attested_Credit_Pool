@@ -22,12 +22,15 @@ pub struct Withdraw<'info> {
     #[account(address = pool.usdc_mint @ CreditPoolError::WrongMint)]
     pub usdc_mint: Box<Account<'info, Mint>>,
 
-    #[account(mut, address = pool.share_mint)]
+    #[account(mut, address = pool.share_mint @ CreditPoolError::WrongPool)]
     pub share_mint: Box<Account<'info, Mint>>,
 
     /// CHECK: exact address ATA(pool, pool.usdc_mint); untyped so a fake mint gets WrongMint
     /// (see IX-02). The Token program checks mint and owner in the transfer.
-    #[account(mut, address = get_associated_token_address(&pool.key(), &pool.usdc_mint))]
+    #[account(
+        mut,
+        address = get_associated_token_address(&pool.key(), &pool.usdc_mint) @ CreditPoolError::WrongPool,
+    )]
     pub vault: UncheckedAccount<'info>,
 
     /// REQ-45: the payout can only go to the investor's own account.

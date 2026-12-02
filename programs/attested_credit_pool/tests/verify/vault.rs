@@ -1,5 +1,5 @@
 //! The vault is an `UncheckedAccount` pinned to the address ATA(pool, pool.usdc_mint). Every other
-//! account in its place must be refused (ConstraintAddress, 2012) with no state change, in all four
+//! account in its place must be refused (6016 WrongPool, decision A1) with no state change, in all four
 //! instructions that move USDC.
 use crate::adv::*;
 use crate::common::*;
@@ -24,7 +24,7 @@ fn run(name: &str, signer: Who, build: impl Fn(&Scene, Pubkey) -> Instruction) {
     let mut s = scene();
     for (what, bad) in bad_vaults(&mut s) {
         let ix = build(&s, bad);
-        refused(&mut s, ix, signer, Some(ADDRESS), &format!("{name} with {what}"));
+        refused(&mut s, ix, signer, Some(WRONG_POOL), &format!("{name} with {what}"));
     }
     // the real vault still works, so the refusals above came from the vault and nothing else
     let ix = build(&s, s.p1.vault);
