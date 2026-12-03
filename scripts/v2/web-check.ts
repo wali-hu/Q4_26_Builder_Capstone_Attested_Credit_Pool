@@ -35,7 +35,7 @@ async function main() {
 
   // Relayer on a spare port, as the web page would reach it.
   const rel = new Relayer(connect(actor("relayer")), admin, BigInt(s0.poolId!), s.mint);
-  serve(rel, 8788);
+  serve(rel, 8788, Uint8Array.from(Buffer.from(s0.viewingSecret.replace(/^0x/, ""), "hex")));
   const info = await (await fetch("http://127.0.0.1:8788/info")).json();
   check(info.pool === poolAddr.toBase58(), "relayer /info names the pool");
 
@@ -57,7 +57,7 @@ async function main() {
   const keysW = [mem("zk/keys/withdraw.wasm"), mem("zk/keys/withdraw_final.zkey"), single];
   const t0 = Date.now();
   const w = BigInt(note.shares) / 2n;
-  const req = await client.withdrawRequest(s, evs, note, w, recipient, info, keysW);
+  const req = await client.withdrawRequest(s, evs, note, w, recipient, info, keysW, 1_000_000n);
   const proveMs = Date.now() - t0;
   const r = await fetch("http://127.0.0.1:8788/withdraw", { method: "POST", body: JSON.stringify(req.body) });
   const rj = await r.json();
@@ -84,6 +84,28 @@ async function main() {
   check(pb.value.amount === (150n * B.USDC).toString(), "fresh payout address got 150 USDC");
   evs = await client.events(poolAddr);
   check(evs.some((e: any) => e.name === "LoanNotePosted" && B.toHex(e.loanCommitment) === body.loanCommitment), "loan note posted for the new loan");
+
+  // Refusals added after the independent review (nothing may reach the chain in any of them).
+  const sigsBefore = (await ctx.connection.getSignaturesForAddress(poolAddr, { limit: 1 }, "confirmed"))[0].signature;
+  const rel400 = async (path: string, j: unknown) => { const x = await fetch(`http://127.0.0.1:8788${path}`, { method: "POST", body: JSON.stringify(j) }); return { status: x.status, error: (await x.json()).error as string }; };
+  let refused = await client.withdrawRequest(s, evs, req.changeNote, 1n, recipient, info, keysW, 1n).then(() => "", (e: any) => String(e.message));
+  check(/above your limit/.test(refused), `client refuses a relayer fee above the user's limit (${refused})`);
+  let rr = await rel400("/draw", { ...body, encryptedNote: undefined });
+  check(rr.status === 400 && /encrypted loan note/.test(rr.error), `relayer refuses a draw without its loan note (${rr.error})`);
+  const attSalt2 = nodeZk.randomField();
+  const attC2 = nodeZk.attCommitment(collateral, nodeZk.borrowerId(ks[1]), attSalt2);
+  const msg2 = nodeZk.attMessage(poolAddr.toBytes(), attC2, await clockNow(ctx.connection));
+  const att2 = { ...att, attSalt: attSalt2.toString(), attCommitment: B.toHex(nodeZk.be32(attC2)), message: B.toHex(msg2), signature: B.toHex(nacl.sign.detached(msg2, actor("attestor").secretKey)) };
+  const lowRate = await client.drawRequest(s, cred, att2, 10n * B.USDC, 50, web3.Keypair.generate().publicKey, keysD, "low-rate");
+  rr = await rel400("/draw", lowRate);
+  check(rr.status === 400 && /below the fund's minimum/.test(rr.error), `relayer refuses a rate below policy (${rr.error})`);
+  const other = await client.drawRequest(s, cred, att2, 10n * B.USDC, 700, web3.Keypair.generate().publicKey, keysD, "swapped-note");
+  rr = await rel400("/draw", { ...lowRate, encryptedNote: other.encryptedNote });
+  check(rr.status === 400 && /not the loan in the proof/.test(rr.error), `relayer refuses a note that is not the proved loan (${rr.error})`);
+  rr = await rel400("/withdraw", { ...req.body, recipientOwner: web3.Keypair.generate().publicKey.toBase58() });
+  check(rr.status === 400 && /recipientOwner/.test(rr.error), `relayer refuses a recipient account of another owner (${rr.error})`);
+  const sigsAfter = (await ctx.connection.getSignaturesForAddress(poolAddr, { limit: 1 }, "confirmed"))[0].signature;
+  check(sigsBefore === sigsAfter, "no transaction touched the pool during the refusals");
   await B.zk.terminate();
   await nodeZk.terminate();
 }

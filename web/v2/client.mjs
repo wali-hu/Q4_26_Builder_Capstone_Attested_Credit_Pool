@@ -5,6 +5,7 @@
 // web3 is injected, so the same file runs in Node (scripts/v2/web-check.ts).
 import * as zk from "../../zk/client/core.mjs";
 import { encrypt, decrypt, toHex, fromHex } from "../../zk/scripts/notecrypt.mjs";
+import { programDataLines } from "../../zk/client/logs.mjs";
 
 export { zk, encrypt, decrypt, toHex, fromHex };
 export const USDC = 1_000_000n;
@@ -53,16 +54,23 @@ export function makeClient(web3, idl, connection) {
     return s;
   }
 
-  /** Program events of every transaction that touched the pool, oldest first. */
+  /** Program events of every transaction that touched the pool, oldest first. Only lines our program
+   *  wrote itself count (zk/client/logs.mjs); every page of signatures is read. */
   async function events(pool) {
-    const sigs = (await connection.getSignaturesForAddress(pool, { limit: 1000 }, "confirmed")).filter((x) => !x.err).reverse();
+    const sigs = [];
+    for (let before; ;) {
+      const page = await connection.getSignaturesForAddress(pool, { before, limit: 1000 }, "confirmed");
+      sigs.push(...page.filter((x) => !x.err));
+      if (page.length < 1000) break;
+      before = page[page.length - 1].signature;
+    }
+    sigs.reverse();
     const names = Object.fromEntries(idl.events.map((e) => [toHex(Uint8Array.from(e.discriminator)), e.name]));
     const out = [];
     for (const { signature, blockTime } of sigs) {
       const tx = await connection.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
-      for (const line of tx?.meta?.logMessages ?? []) {
-        if (!line.startsWith("Program data: ")) continue;
-        const b = Uint8Array.from(atob(line.slice(14)), (c) => c.charCodeAt(0));
+      for (const data of programDataLines(tx?.meta?.logMessages ?? [], programId.toBase58())) {
+        const b = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
         const name = names[toHex(b.slice(0, 8))];
         if (!name) continue;
         const ev = decodeEvent(name, b);
@@ -70,6 +78,15 @@ export function makeClient(web3, idl, connection) {
       }
     }
     return out;
+  }
+
+  /** The tree's on-chain state: next leaf index and the 30 known roots (NoteTree, zero-copy layout). */
+  async function loadTree(s) {
+    const d = (await connection.getAccountInfo(s.tree, "confirmed")).data;
+    const nextIndex = Number(le(d, 40, 4)), rootIndex = Number(le(d, 44, 4));
+    const roots = [];
+    for (let i = 0; i < 30; i++) roots.push(zk.fromBe(d.slice(688 + 32 * i, 720 + 32 * i)));
+    return { nextIndex, root: roots[rootIndex], roots };
   }
   function decodeEvent(name, b) {
     let o = 8;
@@ -89,7 +106,14 @@ export function makeClient(web3, idl, connection) {
     }
   }
   /** Note commitments in leaf order: the client's mirror of the on-chain tree. */
-  const leavesOf = (evs) => { const l = []; for (const e of evs) if (e.name === "NoteCreated") l[e.leafIndex] = zk.fromBe(e.commitment); return l; };
+  const leavesOf = (evs) => {
+    const l = [];
+    for (const e of evs) if (e.name === "NoteCreated") {
+      if (l[e.leafIndex] !== undefined) throw new Error(`two NoteCreated events for leaf ${e.leafIndex}`);
+      l[e.leafIndex] = zk.fromBe(e.commitment);
+    }
+    return l;
+  };
 
   /** Shares a deposit of `amount` gets now (the program does the same floor division). */
   const sharesFor = (s, amount) => (s.shares === 0n ? amount : (amount * s.shares) / s.value);
@@ -114,16 +138,22 @@ export function makeClient(web3, idl, connection) {
     return { tx, note };
   }
 
-  /** Withdraw request for the relayer: the proof is made here, in the browser. */
-  async function withdrawRequest(s, evs, note, w, recipientOwner, info, keys) {
+  /** Withdraw request for the relayer: the proof is made here, in the browser. The relayer's fee and
+   *  fee account go into the proof, so the caller caps the fee (`maxFee`) before anything is proved. */
+  async function withdrawRequest(s, evs, note, w, recipientOwner, info, keys, maxFee) {
     await zk.initPoseidon();
     const fee = BigInt(info.minFee);
+    if (maxFee === undefined || fee > BigInt(maxFee)) throw new Error(`relayer fee ${fmt(fee)} USDC is above your limit ${maxFee === undefined ? "(none set)" : fmt(maxFee)}`);
     const recipientUsdc = ata(s.mint, recipientOwner);
     const feeUsdc = new PublicKey(info.feeUsdc);
     const change = zk.newNoteSecret();
     const ctx = await zk.withdrawCtx(s.pool.toBytes(), recipientUsdc.toBytes(), feeUsdc.toBytes(), fee);
     const n = { shares: BigInt(note.shares), n: BigInt(note.n), r: BigInt(note.r), commitment: BigInt(note.commitment) };
-    const input = zk.withdrawInput({ leaves: leavesOf(evs), note: n, w, change, ctx });
+    const leaves = leavesOf(evs);
+    const tree = await loadTree(s);
+    if (leaves.length !== tree.nextIndex || leaves.includes(undefined)) throw new Error(`events show ${leaves.length} notes, the tree holds ${tree.nextIndex}: reload the pool`);
+    const input = zk.withdrawInput({ leaves, note: n, w, change, ctx });
+    if (!tree.roots.includes(input.root)) throw new Error("the notes in the events do not give an on-chain root: reload the pool");
     const { proof } = await zk.prove(input, ...keys);
     const changeShares = n.shares - w;
     const enc = encrypt(s.viewingPub, { kind: "investor", shares: changeShares.toString(), inner: toHex(zk.be32(change.inner)), nullifierHash: toHex(zk.be32(change.nullifierHash)), label: `${note.label}-change` });
@@ -154,5 +184,5 @@ export function makeClient(web3, idl, connection) {
     };
   }
 
-  return { programId, ata, loadPool, events, leavesOf, sharesFor, depositTx, withdrawRequest, drawRequest };
+  return { programId, ata, loadPool, loadTree, events, leavesOf, sharesFor, depositTx, withdrawRequest, drawRequest };
 }

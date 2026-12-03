@@ -4,13 +4,16 @@
 // own secret; output is a report JSON. Used by scripts/auditor.ts (devnet) and by the spec test.
 //
 // Input: { programId, pool, maxLtvBps, totalShares, totalOutstanding, grantBlob, auditorSecret,
-//          logs: [string], loans: [{commitment, principal, status, notePosted}],
-//          attestationAccounts: [hex] }
+//          logs: [string], loans: [{commitment, principal, status, notePosted, repaidAmount?}],
+//          attestationAccounts: [hex], treeNextIndex?, treeRoot? (hex, the tree's current root) }
+// Only events written by the program itself count (zk/client/logs.mjs): another program can log
+// look-alike bytes in a transaction that lists the pool.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { buildPoseidon } from "circomlibjs";
 import { PublicKey } from "@solana/web3.js";
 import { decrypt, fromHex, toHex } from "./notecrypt.mjs";
+import { programDataLines } from "../client/logs.mjs";
 
 let poseidon;
 const H = (xs) => poseidon.F.toObject(poseidon(xs.map(BigInt)));
@@ -32,12 +35,11 @@ const EVENTS = {
   LoanNotePosted: (r) => ({ pool: r.bytes(32), loanCommitment: r.bytes(32), note: r.vec() }),
 };
 
-export function parseEvents(logs, pool) {
+export function parseEvents(logs, pool, programId) {
   const out = { NoteCreated: [], NoteSpent: [], LoanNotePosted: [] };
   const poolBytes = new PublicKey(pool).toBuffer();
-  for (const line of logs) {
-    if (!line.startsWith("Program data: ")) continue;
-    const b = Buffer.from(line.slice(14), "base64");
+  for (const data of programDataLines(logs, programId)) {
+    const b = Buffer.from(data, "base64");
     for (const [name, read] of Object.entries(EVENTS)) {
       if (b.length >= 8 && b.subarray(0, 8).equals(disc(name))) {
         const ev = read(new R(b));
@@ -46,6 +48,19 @@ export function parseEvents(logs, pool) {
     }
   }
   return out;
+}
+
+// Root of the depth-20 Poseidon tree with these leaves (zero leaf = 0), as the program builds it.
+const TREE_DEPTH = 20;
+function treeRoot(leaves) {
+  let level = leaves.slice(), zero = 0n;
+  for (let d = 0; d < TREE_DEPTH; d++) {
+    const next = [];
+    for (let i = 0; i < level.length; i += 2) next.push(H([level[i], i + 1 < level.length ? level[i + 1] : zero]));
+    level = next.length ? next : [];
+    zero = H([zero, zero]);
+  }
+  return level.length ? level[0] : zero;
 }
 
 export async function audit(input) {
@@ -57,7 +72,7 @@ export async function audit(input) {
     return { ok: false, errors: ["cannot open the viewing key grant with this auditor key"], notes: [], loans: [], flags };
   }
   const vs = fromHex(grant.viewingSecret);
-  const ev = parseEvents(input.logs, input.pool);
+  const ev = parseEvents(input.logs, input.pool, input.programId);
   const spent = new Set(ev.NoteSpent.map((e) => toHex(e.nullifierHash)));
 
   // Investor notes: decrypt, check commitment = H(shares, inner), mark spent by nullifier hash.
@@ -68,6 +83,19 @@ export async function audit(input) {
     const ok = H([pt.shares, pt.inner]) === big(e.commitment);
     if (!ok) errors.push(`note at leaf ${e.leafIndex}: commitment does not match its plaintext`);
     notes.push({ leaf: e.leafIndex, label: pt.label, shares: String(pt.shares), spent: spent.has(hex32(pt.nullifierHash)), commitmentOk: ok });
+  }
+  // The leaves must be exactly the on-chain tree: indexes 0..n-1 once each, and the same root.
+  if (input.treeRoot !== undefined) {
+    const leaves = [];
+    for (const e of ev.NoteCreated) {
+      if (leaves[e.leafIndex] !== undefined) errors.push(`two NoteCreated events for leaf ${e.leafIndex}`);
+      leaves[e.leafIndex] = big(e.commitment);
+    }
+    if (leaves.length !== Number(input.treeNextIndex) || leaves.includes(undefined)) {
+      errors.push(`NoteCreated events cover ${leaves.filter((x) => x !== undefined).length} leaves, the tree holds ${input.treeNextIndex}`);
+    } else if (treeRoot(leaves) !== BigInt(input.treeRoot)) {
+      errors.push("the notes in the events do not give the tree's current on-chain root");
+    }
   }
   const sumUnspent = notes.filter((n) => !n.spent).reduce((s, n) => s + BigInt(n.shares), 0n);
   if (sumUnspent !== BigInt(input.totalShares)) errors.push(`unspent note shares ${sumUnspent} != pool total_shares ${input.totalShares}`);
@@ -94,6 +122,11 @@ export async function audit(input) {
     if (!attestationOk) errors.push(`loan ${l.commitment}: no attestation record for its collateral commitment`);
     const ltvBps = Number((BigInt(pt.amount) * 10000n) / BigInt(pt.collateralValue));
     if (ltvBps > Number(input.maxLtvBps)) errors.push(`loan ${l.commitment}: LTV ${ltvBps} above max`);
+    // Interest (off-chain by design, SPEC-v2 section 1): flat rate per loan term, as the demo pool uses.
+    if (l.status === "Repaid" && l.repaidAmount !== undefined) {
+      const due = BigInt(pt.amount) + (BigInt(pt.amount) * BigInt(pt.rateBps)) / 10000n;
+      if (BigInt(l.repaidAmount) < due) flags.push({ loan: l.commitment, reason: `repaid ${l.repaidAmount} < principal + interest ${due}` });
+    }
     loans.push({ commitment: l.commitment, label: pt.label, amount: String(pt.amount), collateralValue: String(pt.collateralValue),
       rateBps: Number(pt.rateBps), ltvBps, status: l.status, commitmentOk, attestationOk });
   }

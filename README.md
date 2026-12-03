@@ -80,8 +80,8 @@ only):
 | who deposited and how much | which deposit a withdrawal spends |
 | pool totals (idle, outstanding, shares) | which KYC'd business took a loan |
 | each loan's amount and due date | the collateral value and the LTV |
-| that a loan was repaid, from its payout address | the borrower's own wallet |
-| each withdrawal's share count and payout | the interest rate |
+| that a loan was repaid, how much, from its payout address | the borrower's own wallet |
+| each withdrawal's share count and payout | the interest rate until the loan is repaid (after: repaid minus principal) |
 | the relayer as the signer of draws and withdrawals | the note secrets |
 
 ## Instructions (11)
@@ -151,23 +151,36 @@ attestation (`scripts/v2/attest.ts`).
 2. **Demo trusted setup.** Phase 2 of each circuit has one contribution plus a public beacon (hashes in
    [NOTES.md](NOTES.md)). Whoever knew that contribution's randomness could forge proofs. A real pool needs a
    multi-party ceremony.
-3. **Small anonymity set.** Deposits are public (wallet and amount) and withdrawals show the share count. With few
-   notes in the tree, amounts and timing can link a withdrawal to a deposit. Privacy grows with use.
+3. **Small anonymity set, amounts link.** Deposits are public (wallet and amount, so the note's share count can be
+   computed) and each withdrawal shows its share count. A withdrawal of a note's exact share count, or timing, can
+   link it to its deposit, especially with few notes in the tree. Privacy grows with use; fixed or rounded
+   withdrawal sizes would help (not built).
+   The repay amount is public, so once a loan is repaid its interest, and so its rate, can be read.
 4. **Trust in the fund.** The relayer can refuse to submit a draw or a withdrawal (censorship, not theft: the proof
-   binds the recipient and the fee). The fund's credit committee reviews loans off-chain before the relayer
-   submits. The attestor sees the collateral and knows the borrower. The holder of the viewing key, and every
-   auditor granted it, sees everything; a grant cannot be taken back.
-5. **Interest is checked off-chain.** On-chain, a repay only has to cover the principal. The auditor compares the
-   repaid amount with the rate inside the decrypted loan note.
-6. **Carried over from v1.** Interest enters the pool value only at repay (fee sniping, v1 limitation 1), and an
+   binds the recipient and the fee). Before it signs a draw, the relayer opens the encrypted loan note and checks
+   it is the proved loan and meets the fund's rate policy. The admin chooses the attestor key and the KYC list,
+   so a dishonest fund could approve loans to itself: investors trust the fund as they do off-chain; the auditor
+   is the check. The program is upgradeable by the deploy wallet. The attestor sees the collateral and knows the
+   borrower, and because the program records which loan used each attestation, the attestor can follow that loan
+   (amount, payout address, repay). The holder of the viewing key, and every auditor granted it, sees
+   everything; a grant cannot be taken back.
+5. **Interest is checked off-chain.** On-chain, a repay only has to cover the principal. The auditor flags a
+   repaid loan whose amount is below principal + principal x rate (a flat rate per loan term, the demo's model)
+   from the decrypted loan note.
+6. **Deposit shares are predicted.** The web page predicts a deposit's shares from the pool state just before
+   signing, and the note commits to that number. If another transaction changes the pool first, the program
+   computes different shares and the note does not match the leaf: the page detects it and says so, but the
+   deposit then needs the fund's help to recover. An `expected_shares` argument would close this (a program
+   change, not made yet).
+7. **Carried over from v1.** Interest enters the pool value only at repay (fee sniping, v1 limitation 1), and an
    investor can withdraw before an expected write-off (v1 limitation 2).
-7. **Tree and root limits.** The note tree holds 2^20 notes, then deposits stop (`TreeFull`). A withdrawal must use
+8. **Tree and root limits.** The note tree holds 2^20 notes, then deposits stop (`TreeFull`). A withdrawal must use
    one of the last 30 roots; after 30 newer notes the client builds a new proof.
-8. **A payout to the vault itself is accepted.** It harms only the sender (test
+9. **A payout to the vault itself is accepted.** It harms only the sender (test
    `adv_payout_to_the_vault_harms_only_the_sender`).
-9. **The exact devnet binary is not in the LiteSVM tests.** Devnet accepts only SBPF v3 for new programs, and
+10. **The exact devnet binary is not in the LiteSVM tests.** Devnet accepts only SBPF v3 for new programs, and
    LiteSVM 0.10 cannot load the new v3 format, so the 63 tests run on the SBPF v2 build of the same source; the
-   devnet run exercises the v3 binary.
+   devnet run and `scripts/v2/devnet-negative.ts` (7 simulated refusals) exercise the v3 binary.
 
 # v1: Attested Credit Pool (public)
 

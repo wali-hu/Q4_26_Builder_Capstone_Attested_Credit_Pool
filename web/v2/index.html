@@ -37,7 +37,8 @@
 <main>
   <section class="card">
     <h2>Pool</h2>
-    <div class="row"><input id="relayerUrl" class="wide" value="http://127.0.0.1:8787"><button id="load">Load via relayer</button></div>
+    <div class="row"><input id="poolAddr" class="wide" placeholder="pool address (from the fund, not from the relayer)" value="8hbUL2CVLAc5yQD1cwaCoe5bQshDXRZz56VDb92vUXNL"></div>
+    <div class="row"><input id="relayerUrl" class="wide" value="http://127.0.0.1:8787"><input id="maxFee" size="8" value="0.5" title="highest relayer fee you accept, USDC"><button id="load">Load pool</button></div>
     <div class="tiles">
       <div class="tile"><div class="k">Idle USDC</div><div class="v" id="idle">-</div></div>
       <div class="tile"><div class="k">Outstanding loans</div><div class="v" id="out">-</div></div>
@@ -86,8 +87,14 @@ const connection = new web3.Connection(rpc, "confirmed");
 const acp = makeClient(web3, idl, connection);
 let info = null, pool = null, evs = [], wallet = null, provider = null;
 
-const log = (msg, cls = "") => { const d = document.createElement("div"); d.className = cls; d.innerHTML = msg; $("log").prepend(d); };
-const txLink = (sig) => `<a target="_blank" href="https://explorer.solana.com/tx/${sig}?cluster=devnet">${sig.slice(0, 12)}...</a>`;
+// Text from the relayer, the chain or an imported file is only ever set as text, never as HTML.
+const log = (msg, cls = "", sig = null) => {
+  const d = document.createElement("div"); d.className = cls; d.textContent = msg;
+  if (sig) { d.append(" "); d.append(txAnchor(sig)); }
+  $("log").prepend(d);
+};
+const txAnchor = (sig) => { const a = document.createElement("a"); a.target = "_blank"; a.href = `https://explorer.solana.com/tx/${encodeURIComponent(sig)}?cluster=devnet`; a.textContent = `${String(sig).slice(0, 12)}...`; return a; };
+const txLink = (sig) => txAnchor(sig).outerHTML;
 const notes = () => JSON.parse(localStorage.getItem("pcp-notes") || "[]");
 const saveNotes = (n) => { localStorage.setItem("pcp-notes", JSON.stringify(n)); renderNotes(); };
 const download = (name, obj) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)])); a.download = name; a.click(); };
@@ -103,16 +110,20 @@ async function keys(c) {
 
 function renderNotes() {
   const mine = notes().filter((n) => !pool || n.pool === pool.pool.toBase58());
-  $("noteSel").innerHTML = mine.map((n, i) => `<option value="${i}" ${n.spent ? "disabled" : ""}>${n.label}: ${fmt(n.shares)} shares${n.spent ? " (spent)" : ""}</option>`).join("") || "<option>no notes yet</option>";
-  $("withdraw").disabled = !pool || !mine.some((n) => !n.spent);
+  $("noteSel").replaceChildren(...(mine.length ? mine.map((n, i) => {
+    const o = document.createElement("option"); o.value = String(i); o.disabled = !!n.spent || !!n.pending;
+    o.textContent = `${n.label}: ${fmt(n.shares)} shares${n.spent ? " (spent)" : ""}${n.pending ? " (pending: check the chain)" : ""}`;
+    return o;
+  }) : [Object.assign(document.createElement("option"), { textContent: "no notes yet" })]));
+  $("withdraw").disabled = !pool || !mine.some((n) => !n.spent && !n.pending);
 }
 
 async function refresh() {
-  pool = await acp.loadPool(new web3.PublicKey(info.pool));
+  pool = await acp.loadPool(new web3.PublicKey($("poolAddr").value.trim()));
   evs = await acp.events(pool.pool);
   $("idle").textContent = fmt(pool.idle); $("out").textContent = fmt(pool.outstanding); $("shares").textContent = fmt(pool.shares);
   $("price").textContent = pool.shares ? (Number(pool.value) / Number(pool.shares)).toFixed(6) : "1.000000";
-  $("poolMeta").innerHTML = `pool <code>${pool.pool.toBase58()}</code>, max LTV ${pool.maxLtvBps / 100}%, relayer <code>${info.relayer.slice(0, 8)}..</code>, min fee ${fmt(info.minFee)} USDC`;
+  $("poolMeta").textContent = `pool ${pool.pool.toBase58()} (admin ${pool.admin.toBase58()}), max LTV ${pool.maxLtvBps / 100}%, relayer ${pool.relayer.toBase58().slice(0, 8)}.., relayer fee ${fmt(BigInt(info.minFee))} USDC (your limit ${$("maxFee").value})`;
   const row = (e) => {
     const h = (b) => `<code>${toHex(b).slice(0, 14)}..</code>`;
     switch (e.name) {
@@ -135,7 +146,17 @@ async function run(label, f) {
   try { await f(); await refresh(); } catch (e) { log(`${label}: ${e.message ?? e}`, "err"); console.error(e); }
 }
 
-$("load").onclick = () => run("load pool", async () => { info = await (await fetch($("relayerUrl").value + "/info")).json(); });
+// The pool address comes from the fund (typed or pasted), never from the relayer. The relayer must be
+// the pool's own relayer, for this pool and this program, or the page refuses to use it.
+$("load").onclick = () => run("load pool", async () => {
+  const want = new web3.PublicKey($("poolAddr").value.trim());
+  const i = await (await fetch($("relayerUrl").value + "/info")).json();
+  const p = await acp.loadPool(want);
+  if (i.programId !== idl.address) throw new Error(`relayer serves program ${i.programId}, this page is for ${idl.address}`);
+  if (i.pool !== want.toBase58()) throw new Error(`relayer serves pool ${i.pool}, not ${want.toBase58()}`);
+  if (i.relayer !== p.relayer.toBase58()) throw new Error("this relayer is not the pool's relayer");
+  info = i;
+});
 $("connect").onclick = async () => {
   provider = window.phantom?.solana ?? window.solflare ?? window.backpack ?? window.solana;
   if (!provider) return log("No Solana wallet found (Phantom or Solflare, set to devnet).", "err");
@@ -144,13 +165,22 @@ $("connect").onclick = async () => {
 };
 $("deposit").onclick = () => run("deposit", async () => {
   const amount = parseUsdc($("depAmt").value);
+  pool = await acp.loadPool(pool.pool); // shares are predicted from the freshest pool state
   const { tx, note } = await acp.depositTx(wallet, pool, amount, `note-${notes().length + 1}`);
   tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
   const signed = await provider.signTransaction(tx);
+  // Keep the note secret before anything is sent, so a crash after sending cannot lose it.
+  saveNotes([...notes(), { ...note, pending: true }]);
   const sig = await connection.sendRawTransaction(signed.serialize());
   await connection.confirmTransaction(sig, "confirmed");
-  saveNotes([...notes(), note]);
-  log(`deposited ${fmt(amount)} USDC, note kept in this browser: ${txLink(sig)}`, "ok");
+  // The program computes the shares when the deposit runs. If the pool moved since the prediction, the
+  // on-chain commitment differs from this note: say so instead of keeping a note that cannot be spent.
+  const mine = (await acp.events(pool.pool)).find((e) => e.signature === sig && e.name === "NoteCreated");
+  const onChain = mine ? BigInt(toHex(mine.commitment)) : null;
+  const ok = onChain !== null && onChain === BigInt(note.commitment);
+  saveNotes(notes().map((n) => (n.commitment === note.commitment ? { ...n, pending: !ok } : n)));
+  if (!ok) throw new Error(`deposit landed (${sig}) but the pool moved before it ran, so its shares differ from the prediction; keep the downloaded notes and contact the fund`);
+  log(`deposited ${fmt(amount)} USDC, note kept in this browser:`, "ok", sig);
 });
 $("withdraw").onclick = () => run("withdraw", async () => {
   const all = notes(), mine = all.filter((n) => n.pool === pool.pool.toBase58());
@@ -159,15 +189,17 @@ $("withdraw").onclick = () => run("withdraw", async () => {
   const recipient = web3.Keypair.generate();
   log("making the withdraw proof in this browser...", "busy");
   const t0 = performance.now();
-  const req = await acp.withdrawRequest(pool, evs, note, w, recipient.publicKey, info, await keys("withdraw"));
+  const req = await acp.withdrawRequest(pool, evs, note, w, recipient.publicKey, info, await keys("withdraw"), parseUsdc($("maxFee").value));
   log(`proof made in ${Math.round(performance.now() - t0)} ms`, "ok");
+  if (!confirm(`Withdraw ${fmt(w)} shares: about ${fmt(req.payout - req.fee)} USDC to a fresh address, relayer fee ${fmt(req.fee)} USDC. Send?`)) throw new Error("cancelled");
+  // Keep the payout key and the change note before sending (pending until the relayer answers).
+  download(`payout-${recipient.publicKey.toBase58().slice(0, 6)}.json`, Array.from(recipient.secretKey));
+  saveNotes([...all, { ...req.changeNote, pending: true }]);
   const r = await fetch($("relayerUrl").value + "/withdraw", { method: "POST", body: JSON.stringify(req.body) });
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error);
-  note.spent = true;
-  saveNotes([...all.filter((n) => n !== note), note, req.changeNote]);
-  download(`payout-${recipient.publicKey.toBase58().slice(0, 6)}.json`, Array.from(recipient.secretKey));
-  log(`withdrew ${fmt(req.payout - req.fee)} USDC to fresh ${recipient.publicKey.toBase58().slice(0, 8)}.. (key downloaded), relayer fee ${fmt(req.fee)}: ${txLink(j.sig)}`, "ok");
+  if (!r.ok) throw new Error(String(j.error));
+  saveNotes(notes().map((n) => n.commitment === note.commitment ? { ...n, spent: true } : n.commitment === req.changeNote.commitment ? { ...n, pending: false } : n));
+  log(`withdrew ${fmt(req.payout - req.fee)} USDC to fresh ${recipient.publicKey.toBase58().slice(0, 8)}.. (key downloaded), relayer fee ${fmt(req.fee)}:`, "ok", j.sig);
 });
 $("draw").onclick = () => run("draw", async () => {
   const cred = JSON.parse($("cred").value), att = JSON.parse($("att").value);
@@ -177,11 +209,12 @@ $("draw").onclick = () => run("draw", async () => {
   const t0 = performance.now();
   const body = await acp.drawRequest(pool, cred, att, amount, rate, payout.publicKey, await keys("draw"));
   log(`proof made in ${Math.round(performance.now() - t0)} ms`, "ok");
+  // Keep the payout key before sending: the loan is paid to it.
+  download(`loan-payout-${payout.publicKey.toBase58().slice(0, 6)}.json`, Array.from(payout.secretKey));
   const r = await fetch($("relayerUrl").value + "/draw", { method: "POST", body: JSON.stringify(body) });
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error);
-  download(`loan-payout-${payout.publicKey.toBase58().slice(0, 6)}.json`, Array.from(payout.secretKey));
-  log(`drew ${fmt(amount)} USDC to fresh ${payout.publicKey.toBase58().slice(0, 8)}.. (key downloaded): ${txLink(j.sig)}`, "ok");
+  if (!r.ok) throw new Error(String(j.error));
+  log(`drew ${fmt(amount)} USDC to fresh ${payout.publicKey.toBase58().slice(0, 8)}.. (key downloaded):`, "ok", j.sig);
 });
 $("exportNotes").onclick = () => download("private-credit-notes.json", notes());
 $("importNotes").onchange = async (e) => saveNotes([...notes(), ...JSON.parse(await e.target.files[0].text())]);

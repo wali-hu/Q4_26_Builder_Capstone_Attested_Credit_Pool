@@ -88,6 +88,8 @@ defend live. No number on a slide that is not in the repo, DEVNET.md or DEVNET-v
 - The fund (relayer, viewing key) is trusted not to censor and not to leak; it cannot steal, the proof
   binds the recipient.
 - Interest is checked by the auditor, not on-chain.
+- Repay amounts are public, so a repaid loan's rate can be read; the attestor can follow the loan its
+  attestation was used for; the fund chooses the attestor and KYC list, so investors trust the fund and its auditor.
 - Say: "I would rather show you the list than have you find it."
 
 ## 9. Roadmap

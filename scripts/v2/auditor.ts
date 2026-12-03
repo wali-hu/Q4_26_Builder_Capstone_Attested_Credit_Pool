@@ -20,13 +20,15 @@ export async function auditInput(ctx: Ctx, P: Pdas, auditorX25519SecretHex: stri
   const loans = await ctx.program.account.loanRecord.all(byPool);
   const atts = await ctx.program.account.attestationRecord.all(byPool);
   const logs = await logsOf(ctx.connection, P.pool);
+  const tree = await ctx.program.account.noteTree.fetch(P.tree);
   const status = (s: any) => Object.keys(s)[0].replace(/^./, (c) => c.toUpperCase());
   return {
     programId: ctx.program.programId.toBase58(), pool: P.pool.toBase58(), maxLtvBps: pool.maxLtvBps,
     totalShares: pool.totalShares.toString(), totalOutstanding: pool.totalOutstanding.toString(),
     grantBlob: toHex(Uint8Array.from(grant.encryptedViewingKey as any)), auditorSecret: auditorX25519SecretHex,
     logs: logs.flat(),
-    loans: loans.map((l) => ({ commitment: toHex(Uint8Array.from(l.account.commitment)), principal: l.account.principal.toString(), status: status(l.account.status), notePosted: l.account.notePosted })),
+    loans: loans.map((l) => ({ commitment: toHex(Uint8Array.from(l.account.commitment)), principal: l.account.principal.toString(), status: status(l.account.status), notePosted: l.account.notePosted, repaidAmount: l.account.repaidAmount.toString() })),
+    treeNextIndex: tree.nextIndex, treeRoot: toHex(Uint8Array.from(tree.roots[tree.rootIndex] as any)),
     attestationAccounts: atts.map((a) => toHex(a.publicKey.toBytes())),
   };
 }
