@@ -1,13 +1,15 @@
 use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::get_associated_token_address,
-    token::{Mint, Token, TokenAccount},
+    token::{transfer_checked, Mint, Token, TokenAccount, TransferChecked},
 };
 
 use crate::{
-    constants::{POOL_SEED, TREE_SEED},
+    constants::{MAX_NOTE_LEN, POOL_SEED, TREE_SEED},
     error::PrivatePoolError,
+    events::NoteCreated,
     state::{NoteTree, PrivatePool},
+    zk::{fe_u64, insert_leaf, poseidon, require_field},
 };
 
 /// IX-104 (UC-04). An investor deposits USDC; the program computes the shares and inserts the
@@ -47,11 +49,53 @@ pub struct Deposit<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-pub fn handler(
-    _ctx: Context<Deposit>,
-    _amount: u64,
-    _inner: [u8; 32],
-    _encrypted_note: Vec<u8>,
-) -> Result<()> {
-    todo!("IX-104 deposit")
+pub fn handler(ctx: Context<Deposit>, amount: u64, inner: [u8; 32], encrypted_note: Vec<u8>) -> Result<()> {
+    require!(amount > 0, PrivatePoolError::ZeroAmount); // REQ-114
+    require_field(&inner)?; // REQ-115
+    require!(encrypted_note.len() <= MAX_NOTE_LEN, PrivatePoolError::NoteTooLarge); // REQ-116
+
+    // Shares are computed here, on-chain, so the note cannot claim more than was paid (2.4).
+    let pool = &ctx.accounts.pool;
+    let supply = pool.total_shares; // S
+    let value = pool.value()?; // V
+    let shares = if supply == 0 {
+        amount // REQ-112: first deposit 1:1
+    } else {
+        require!(value > 0, PrivatePoolError::PoolValueZero); // REQ-114
+        mul_div_floor(amount, supply, value)? // REQ-113: rounds against the depositor
+    };
+    require!(shares > 0, PrivatePoolError::ZeroShares);
+
+    // commitment = H(shares, inner); inner = H(n, r) was made in the browser.
+    let commitment = poseidon(&[&fe_u64(shares), &inner])?;
+    let leaf_index = {
+        let mut tree = ctx.accounts.tree.load_mut()?;
+        insert_leaf(&mut tree, &commitment)? // REQ-117 TreeFull inside
+    };
+
+    transfer_checked(
+        CpiContext::new(
+            ctx.accounts.token_program.key(),
+            TransferChecked {
+                from: ctx.accounts.investor_usdc.to_account_info(),
+                mint: ctx.accounts.usdc_mint.to_account_info(),
+                to: ctx.accounts.vault.to_account_info(),
+                authority: ctx.accounts.investor.to_account_info(),
+            },
+        ),
+        amount,
+        ctx.accounts.usdc_mint.decimals,
+    )?;
+
+    let pool = &mut ctx.accounts.pool;
+    pool.idle_usdc = pool.idle_usdc.checked_add(amount).ok_or(PrivatePoolError::MathOverflow)?;
+    pool.total_shares = pool.total_shares.checked_add(shares).ok_or(PrivatePoolError::MathOverflow)?;
+    emit!(NoteCreated { pool: pool.key(), commitment, leaf_index, encrypted_note });
+    Ok(())
+}
+
+/// floor(a * b / c) in u128; errors if c = 0 or the result does not fit u64.
+pub fn mul_div_floor(a: u64, b: u64, c: u64) -> Result<u64> {
+    require!(c > 0, PrivatePoolError::MathOverflow);
+    u64::try_from((a as u128) * (b as u128) / (c as u128)).map_err(|_| error!(PrivatePoolError::MathOverflow))
 }

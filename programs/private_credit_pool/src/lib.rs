@@ -10,6 +10,9 @@ pub mod error;
 pub mod events;
 pub mod instructions;
 pub mod state;
+pub mod vk;
+pub mod zeros;
+pub mod zk;
 
 use anchor_lang::prelude::*;
 

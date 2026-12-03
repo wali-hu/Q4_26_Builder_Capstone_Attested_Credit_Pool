@@ -324,9 +324,9 @@ else stop adding. v1 frozen at tag `v1.0-public`.
 
 | Step | Status |
 |---|---|
-| 1. Tag v1, branch, LOI, verify early, SPEC-v2 | done, waiting for OK on docs/SPEC-v2.md |
-| 2. Failing tests (program + circuits) | |
-| 3. Circuits + trusted setup + VKs in Rust | |
+| 1. Tag v1, branch, LOI, verify early, SPEC-v2 | done, approved 3 Dec (REQ-175 added, erratum E1 pending OK) |
+| 2. Failing tests (program + circuits) | done: 55 program + 13 circuit tests, all failing (3 Dec) |
+| 3. Circuits + trusted setup + VKs in Rust | circuits + setup done (3 Dec), tests running |
 | 4. Program, adversarial tests, CU | |
 | 5. Relayer, viewing key, auditor script | |
 | 6. Browser prover | |
@@ -345,3 +345,16 @@ mein borrower ek ZK proof banata hai: main KYC list mein hoon, aur mera loan col
 ki value attestor sign karta hai, lekin value nahi, uska Poseidon commitment. Program same transaction mein Ed25519
 signature aur Groth16 proof dono check karta hai. Paisa ek fresh address par jata hai, transaction fund ka relayer
 bhejta hai, is liye chain par SME ka naam ya wallet kahin nahi aata."
+
+### 3 Dec 2026
+- Failing run: `cargo test -p private-credit-pool --test spec` = 0 passed, 55 failed (every handler `todo!()`);
+  `node --test zk/test/*.test.mjs` = 0 passed, 13 failed (no circuit yet). Committed and pushed.
+- Erratum E1 in SPEC-v2 section 9: REQ-150 must count interest, not the whole repaid amount.
+- Circuits `zk/circuits/draw.circom`, `withdraw.circom`, shared `lib.circom` (MerkleRoot, RangeCheck). Demo phase-2
+  setup with `zk/scripts/setup.mjs`, VKs written to `src/vk/*.rs`. Hashes in NOTES.md.
+
+**Class mein kaise samjhana hai (step 3):** "Draw circuit chaar cheezen prove karta hai: (1) `H(k)` KYC tree ka leaf hai,
+(2) attestor ne jis commitment par sign kiya woh `H(collateral, borrowerId, salt)` hai, (3) `loan*10000 <=
+collateral*maxLtv`, (4) loan commitment sahi bana hai. Range checks pehle lagte hain (64 aur 16 bit) taake
+multiplication field modulus `r` ke paar wrap na ho; warna ek bohat bara collateral chhota number ban kar LTV pass
+kar sakta tha. Har Merkle index bit par `b*(b-1)=0` lagta hai: bit 2 dene se prover left/right ko mix kar sakta tha."

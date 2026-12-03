@@ -5,8 +5,10 @@ use anchor_spl::{
 };
 
 use crate::{
-    constants::{POOL_SEED, TREE_SEED},
+    constants::{MAX_LTV_BPS, POOL_SEED, TREE_SEED},
+    error::PrivatePoolError,
     state::{NoteTree, PrivatePool},
+    zk::init_tree,
 };
 
 /// IX-101 (UC-01). The fund admin opens a private pool, its note tree and its vault.
@@ -53,13 +55,40 @@ pub struct CreatePool<'info> {
 }
 
 pub fn handler(
-    _ctx: Context<CreatePool>,
-    _pool_id: u64,
-    _relayer: Pubkey,
-    _viewing_pubkey: [u8; 32],
-    _max_ltv_bps: u16,
-    _loan_term_secs: i64,
-    _max_attestation_age_secs: i64,
+    ctx: Context<CreatePool>,
+    pool_id: u64,
+    relayer: Pubkey,
+    viewing_pubkey: [u8; 32],
+    max_ltv_bps: u16,
+    loan_term_secs: i64,
+    max_attestation_age_secs: i64,
 ) -> Result<()> {
-    todo!("IX-101 create_pool")
+    // REQ-102, REQ-103
+    require!((1..=MAX_LTV_BPS).contains(&max_ltv_bps), PrivatePoolError::InvalidLtv);
+    require!(loan_term_secs > 0, PrivatePoolError::InvalidTerm);
+    require!(max_attestation_age_secs > 0, PrivatePoolError::InvalidAttestationAge);
+
+    let pool_key = ctx.accounts.pool.key();
+    let pool = &mut ctx.accounts.pool;
+    pool.admin = ctx.accounts.admin.key();
+    pool.pool_id = pool_id;
+    pool.usdc_mint = ctx.accounts.usdc_mint.key();
+    pool.relayer = relayer;
+    pool.attestor = Pubkey::default(); // unset until IX-103
+    pool.viewing_pubkey = viewing_pubkey;
+    pool.max_ltv_bps = max_ltv_bps;
+    pool.loan_term_secs = loan_term_secs;
+    pool.max_attestation_age_secs = max_attestation_age_secs;
+    pool.kyc_root = [0; 32]; // unset until IX-102
+    pool.idle_usdc = 0;
+    pool.total_outstanding = 0;
+    pool.total_shares = 0;
+    pool.audit_count = 0;
+    pool.bump = ctx.bumps.pool;
+    pool.tree_bump = ctx.bumps.tree;
+
+    // REQ-101: empty tree, roots[0] = the depth-20 zero root.
+    let mut tree = ctx.accounts.tree.load_init()?;
+    init_tree(&mut tree, pool_key);
+    Ok(())
 }
