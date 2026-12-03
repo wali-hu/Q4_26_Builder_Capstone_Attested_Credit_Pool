@@ -4,7 +4,7 @@ Source of truth for the product: `assignments/capstone-loi/LOI-submission.md` (o
 proposition, "What stays hidden and what stays visible", UC-01 to UC-09, red-team table). This file turns it into
 requirements REQ-101+ with must-succeed / must-fail cases, the circuit constraints, and testable privacy claims.
 
-Status: DRAFT, waiting for approval. v1 (`attested_credit_pool`, REQ-01 to REQ-80, tag `v1.0-public`) is not changed.
+Status: APPROVED 3 Dec 2026 (Q1 to Q4 accepted, REQ-175 added, see section 9). v1 (`attested_credit_pool`, REQ-01 to REQ-80, tag `v1.0-public`) is not changed.
 
 ## 0. Verified before design (2 Dec 2026)
 
@@ -23,7 +23,7 @@ Each line was checked on this machine or on devnet, not recalled. Commands and o
 | Ed25519 precompile + introspection | 1,877 CU (whole tx). A wrong signature is refused by the precompile itself (`InstructionError(0, Custom(2))`) in LiteSVM | `zk_probe` test `ed25519_precompile_and_introspection` |
 | Draw tx size (legacy) | 1,040 bytes without the loan note; 1,234 bytes with a 190-byte encrypted note (2 bytes over 1,232) | `zk_probe` test `draw_transaction_size` |
 | circom / snarkjs | circom 2.2.3, snarkjs 0.7.6 (pinned in `package.json`), circomlib 2.0.5, circomlibjs 0.1.7 | `circom --version`, `npm ls` |
-| Powers of Tau | Hermez files are no longer public (Google bucket and S3 return AccessDenied). Using PSE Perpetual Powers of Tau, contribution 0080 + public beacon, `ppot_0080_14.ptau` (2^14 = 16,384 constraints). blake2b and sha256 recorded below; `snarkjs powersoftau verify` result: not finished: the full check did not end within 15 minutes on this machine (killed by `timeout`). It will run again without a limit before the real phase-2 setup, and the result goes into NOTES.md. Phase 2 with this file works (probe circuit setup, proof and verify all succeeded) | download + `b2sum` + `snarkjs powersoftau verify` |
+| Powers of Tau | Hermez files are no longer public (Google bucket and S3 return AccessDenied). Using PSE Perpetual Powers of Tau, contribution 0080 + public beacon, `ppot_0080_14.ptau` (2^14 = 16,384 constraints). PSE publishes no checksum for the prepared file, so its lineage was matched instead: the contribution records inside the file (read with `zk/scripts/ptau-lineage.mjs`) show Carter Feldman's response hash `28af03a3...8d04edb1`, the challenge hash before it `d9ec6fad...d0afa2e8` and the next challenge `4bf672f3...d3954174`, all equal to the hashes in PSE's `0080_carter_response/README.md`, followed by a beacon contribution with the announced randao value `af941599...feeded` and 31 iterations. Size 18,967,698 bytes = S3 `Content-Length` (the S3 ETag is multipart, not an MD5). The full `snarkjs powersoftau verify` (point checks) did not finish in 15 minutes on this machine and was stopped to keep RAM for builds | download + `b2sum` + `snarkjs powersoftau verify` |
 
 `ppot_0080_14.ptau`: sha256 `3ca1149e9349b22b0ee0649399cfb787677129b7b1189d1899fc0d615d9583db`,
 blake2b `a91842802f01b33fd42f5f69c3e49879ae03f0ae1f448b0c151244c9957024bd30bf5e3cc999ff2aeb02ebb959124a3a6a3cc20691cb4843a1234a02232072f3`.
@@ -504,6 +504,14 @@ each investor note `H(shares, inner)` equals its on-chain commitment; each loan 
 commitment and an `attCommitment` equal to the signed one, and its LTV is within the pool's limit; the sum of
 unspent note shares equals `total_shares`; the sum of Drawn principals equals `total_outstanding`.
 
+**REQ-175 Repay does not reveal the borrower.** A repay submitted by the fresh payout address A1, or by the
+relayer L, contains none of: B1's wallet, `borrowerId`, `k`, collateral value, `rateBps`, `attSalt`, `loanSalt`
+(byte scan over the transaction, its logs and changed accounts). Repaying from the borrower's own known wallet
+links that wallet to the loan; this is a known limitation written in the README.
+
+**Withdraw path for REQ-172:** the web UI and the end-to-end script submit withdrawals through the relayer by
+default (signer L, relayer fee paid from the payout). The REQ-172 test uses this path.
+
 **What stays visible (stated, not hidden, matches the LOI):** USDC amounts at the edges, which wallet deposited
 how much (its first note is linked to it until it is spent with change), timing, the relayer as the payer of every
 draw. Known to insiders: the fund (relayer and admin) knows its KYC list and sees loan files off-chain; the
@@ -514,17 +522,26 @@ the demo.
 
 - `scripts/relayer.ts`: takes `{ proof, loanAmount, loanCommitment, attestation, recipient }` from the browser,
   builds the draw transaction (2.6), signs as L, submits; then posts the loan note.
-- `scripts/viewing-key.ts` (fund key, grant blob) and `scripts/auditor.ts` (decrypt and reconcile, REQ-174).
+- `scripts/viewing-key.ts` (fund key, grant blob) and `scripts/auditor.ts` (decrypt and reconcile, REQ-174);
+  the auditor report flags every loan with `note_posted = false`.
+- Withdraw in the web UI and the e2e script goes through the relayer by default, with a relayer fee.
 - `web/`: snarkjs prover in the browser for draw and withdraw (deposit only makes secrets and the encrypted note);
   the borrower fills a normal loan form.
 - `scripts/devnet-e2e-v2.ts` and `DEVNET-v2.md`: every transaction of a full private run plus an "observer view".
 
 ## 8. Counts
 
-49 program and rule requirements (REQ-101 to REQ-154), 10 circuit requirements (REQ-160 to REQ-169), 5 privacy
-requirements (REQ-170 to REQ-174): 64 in total. Adversarial and CU tests come on top.
+49 program and rule requirements (REQ-101 to REQ-154), 10 circuit requirements (REQ-160 to REQ-169), 6 privacy
+requirements (REQ-170 to REQ-175): 65 in total. Adversarial and CU tests come on top.
 
-## 9. Open questions for approval
+## 9. Decisions (approved 3 Dec 2026)
+
+- Q1 approved (as in the LOI). Stretch, only if time is left: on-chain committee approvals keyed by the loan
+  commitment.
+- Q2 approved. Q3 approved; `auditor.ts` flags loans with `note_posted = false`. Q4 approved.
+- Added REQ-175 (repay privacy) and the relayer-default withdraw path for REQ-172.
+
+Original questions:
 
 - Q1. Committee threshold moves off-chain behind the relayer signature (section 1). OK?
 - Q2. Withdraw supports partial amounts with a change note (always inserted, even with 0 shares), so the payout

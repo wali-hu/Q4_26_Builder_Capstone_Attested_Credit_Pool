@@ -86,7 +86,18 @@ Spike program `programs/zk_probe` (never deployed) + `zk/probe/probe.circom` (6 
 - **Powers of Tau:** the Hermez files linked in the snarkjs 0.7.6 README no longer download (Google bucket and
   `hermez.s3` return AccessDenied XML; a 263 to 395 byte "ptau" is an error page, so always hash before use).
   Used PSE Perpetual Powers of Tau `ppot_0080_14.ptau` (contribution 0080 + Ethereum randao beacon), sha256
-  `3ca1149e...83db`. `snarkjs powersoftau verify` on it did not finish in 15 min here (pending, run again without a
-  limit). Phase-2 `groth16 setup` with it took 2 s for a 247-constraint circuit.
+  `3ca1149e...83db`. `snarkjs powersoftau verify` on it did not finish in 15 min here and was
+  stopped (it competes with builds for the ~2 GB RAM). Phase-2 `groth16 setup` with it took 2 s for a
+  247-constraint circuit.
+- **ptau lineage (3 Dec):** PSE publishes Blake2b hashes only for the raw `challenge` / `response` files, not for the
+  prepared `ppot_0080_NN.ptau` files (searched README, `pot28_0080/index.html`, `0080_carter_response/README.md`).
+  The S3 ETag is `cdebbf9f...-3` (multipart, so not an MD5); `Content-Length` 18,967,698 = local size.
+  Cheap check instead: `node zk/scripts/ptau-lineage.mjs zk/ptau/ppot_0080_14.ptau` reads the contribution section
+  (62 records) with snarkjs' own reader. Record #60 `nextChallenge` = `d9ec6fad...d0afa2e8` (published challenge
+  0080), #61 `carter-feldman` `responseHash` = `28af03a3...8d04edb1` (published response 0080), its `nextChallenge`
+  = `4bf672f3...d3954174` (published new_challenge), #62 is a beacon (type 1) with hash `af941599...feeded` (the
+  announced randao_reveal of slot 7,325,000) and iterationsExp 31 (README: 31 iterations). Limit: these records
+  are what the file claims; only the full verify checks that the points match them.
+- snarkjs 0.7.6 `package.json` "exports" blocks `snarkjs/src/...` imports; a relative path into node_modules works.
 - **npm on this WSL:** one `npm install` failed with `ERR_SSL_CIPHER_OPERATION_FAILED` and one cargo download with
   "Could not resolve host"; both worked on retry (network flakes, not config).
