@@ -101,3 +101,18 @@ Spike program `programs/zk_probe` (never deployed) + `zk/probe/probe.circom` (6 
 - snarkjs 0.7.6 `package.json` "exports" blocks `snarkjs/src/...` imports; a relative path into node_modules works.
 - **npm on this WSL:** one `npm install` failed with `ERR_SSL_CIPHER_OPERATION_FAILED` and one cargo download with
   "Could not resolve host"; both worked on retry (network flakes, not config).
+
+## 3 Dec 2026 (v2 circuits and demo trusted setup)
+
+- circom 2.2.3 default build (no `--O2`): draw = 3,474 non-linear + 3,735 linear constraints, 6 public, 25 private
+  inputs, 7,222 wires; withdraw = 6,282 + 6,802, 5 public, 45 private, 13,108 wires. Both fit ptau 2^14 (16,384).
+- Phase 2 (`node zk/scripts/setup.mjs <c>`): `zKey.newZKey` from ppot_0080_14, one contribution with 64 bytes of
+  `crypto.randomBytes` (not stored), then `zKey.beacon` with `sha256("ACPV2 beacon <c> 2026-12-03")`, 2^10
+  iterations. `zKey.verifyFromR1cs` returned true for both final zkeys.
+  - draw: contribution hash `f2c44f65...f06ec19d`, beacon hash `2f2e93b9...fc66b188`, zkey sha256 `7be001d3...5234f127`.
+  - withdraw: contribution `5342979d...a6a1419a`, beacon `768366b3...5290f90a`, zkey sha256 `a24fa905...76463585`.
+  - Intermediate zkeys are deleted by the script; only `zk/keys/<c>_final.zkey`, `<c>.wasm`, `<c>_vk.json` are kept.
+- Program zero values `src/zeros.rs` (from `zk/scripts/zeros.mjs`) are byte-equal to the probe fixture's zeros,
+  which the probe had already matched against the on-chain Poseidon syscall.
+- Harness fix (stricter, not weaker): `fails()` in `zk/test/helpers.mjs` counted a missing `.wasm` (ENOENT) as "the
+  circuit rejected the input", so 3 circuit tests passed before any circuit existed. It now rethrows I/O errors.

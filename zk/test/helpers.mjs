@@ -4,6 +4,12 @@ import * as snarkjs from "snarkjs";
 import { buildPoseidon } from "circomlibjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { after } from "node:test";
+
+// snarkjs keeps the bn128 curve's worker threads alive; without this the test process never exits.
+after(async () => {
+  if (globalThis.curve_bn128) await globalThis.curve_bn128.terminate();
+});
 
 export const P = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 export const B = (c) => `zk/build/${c}`;
