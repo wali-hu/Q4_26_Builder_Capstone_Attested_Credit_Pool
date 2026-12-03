@@ -326,11 +326,11 @@ else stop adding. v1 frozen at tag `v1.0-public`.
 |---|---|
 | 1. Tag v1, branch, LOI, verify early, SPEC-v2 | done, approved 3 Dec (REQ-175 added, erratum E1 pending OK) |
 | 2. Failing tests (program + circuits) | done: 55 program + 13 circuit tests, all failing (3 Dec) |
-| 3. Circuits + trusted setup + VKs in Rust | circuits + setup done (3 Dec), tests running |
-| 4. Program, adversarial tests, CU | |
-| 5. Relayer, viewing key, auditor script | |
-| 6. Browser prover | |
-| 7. Devnet + DEVNET-v2.md + observer view | |
+| 3. Circuits + trusted setup + VKs in Rust | done: 13/13 circuit tests (3 Dec) |
+| 4. Program, adversarial tests, CU | done: 55/55 spec + 8/8 adversarial; draw tx 135,678 CU / 1,072 B, withdraw 155,724 CU / 1,144 B |
+| 5. Relayer, viewing key, auditor script | done: full flow green on a local validator |
+| 6. Browser prover | bundle verified in Node (8/8); real-browser run pending (Chromium needs libnss3) |
+| 7. Devnet + DEVNET-v2.md + observer view | waiting for OK: deploy costs ~1.12 SOL |
 | 8. Fresh review, fix, merge to main | |
 | 9. README, diagram, DECK, VIDEO_SCRIPT | |
 
@@ -358,3 +358,22 @@ bhejta hai, is liye chain par SME ka naam ya wallet kahin nahi aata."
 collateral*maxLtv`, (4) loan commitment sahi bana hai. Range checks pehle lagte hain (64 aur 16 bit) taake
 multiplication field modulus `r` ke paar wrap na ho; warna ek bohat bara collateral chhota number ban kar LTV pass
 kar sakta tha. Har Merkle index bit par `b*(b-1)=0` lagta hai: bit 2 dene se prover left/right ko mix kar sakta tha."
+- Program handlers done: 55/55 spec tests. Two fixes on the way: a fresh wallet that is its own fee account hit
+  Anchor 1.x `ConstraintDuplicateMutableAccount` (2040), fixed with `dup` on `fee_usdc`; JSON note plaintexts were
+  over 256 bytes once encrypted, so `notecrypt.mjs` now packs them in a small binary form (investor 174 B, loan 213 B).
+- Adversarial (`adv_*`, on top of the spec): garbage proofs, a draw proof used as a withdraw proof, zero root, another
+  pool's tree, forged loan accounts (wrong owner 3007, wrong address 2006), share-math overflow 6032, payout to the
+  vault (self-harm only), a foreign grant. 8/8.
+- Rules sequence green on seeds 1, 7, 42, 2026, 31337 (60 steps each).
+- `scripts/v2/e2e.ts` on a local validator: 2 deposits, 2 relayed draws to fresh addresses, repay from the payout
+  address, relayed withdraw with a 0.1 USDC fee, replay refused (System 0), grant, audit ok with the unposted loan
+  flagged, audit recorded.
+- Browser: `web/v2/index.html` + `client.bundle.js`. `web-check.ts` runs the bundle in Node: 8/8 PASS (withdraw proof
+  3.8 s single-threaded).
+
+**Class mein kaise samjhana hai (steps 4 to 6):** "Draw instruction ka order yeh hai: pehle pool setup, phir amount
+aur liquidity, phir instructions sysvar se pichli instruction padhte hain. Woh Ed25519 precompile honi chahiye, ek hi
+signature, aur saare offsets usi instruction ke andar fixed jagah par. Warna attacker precompile se X ka signature
+verify karwa deta aur hum T ki key padh lete (offset spoofing). Phir message ka domain, pool, commitment aur age, phir
+field checks (x aur x+r do alag PDA ban jaate, double spend), aur aakhir mein Groth16. Proof ke public inputs mein
+ctxHash hai: sha256(pool, recipient), is liye koi relayer proof utha kar paisa apne account mein nahi bhej sakta."
