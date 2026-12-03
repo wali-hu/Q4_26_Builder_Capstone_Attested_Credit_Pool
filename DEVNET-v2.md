@@ -128,6 +128,21 @@ Limits of this run: with two deposits of different sizes and one withdraw, the a
 can guess from amounts). Privacy grows with the number of notes in the tree. The trusted setup is a demo
 (one contribution plus a beacon, see NOTES.md); a real pool needs a multi-party ceremony.
 
+## Refusals checked on the deployed v3 binary (`npx tsx scripts/v2/devnet-negative.ts --pool 1`)
+
+LiteSVM cannot load the v3 file, so the main draw refusals were also checked against the devnet program with
+`simulateTransaction` (nothing sent, no SOL spent). Each case uses a fresh, valid proof and changes one thing:
+
+| Case | Program answer |
+|---|---|
+| valid draw (control) | ok, 127,707 CU |
+| same proof, payout redirected to another existing token account | 6017 InvalidProof |
+| same proof, larger amount | 6017 InvalidProof |
+| attestation signed by another key | 6013 WrongAttestor |
+| no Ed25519 instruction before the draw | 6023 MissingEd25519 |
+| random bytes as the proof | 6017 InvalidProof |
+| attestation commitment already used by loan sme-1 | AccountAlreadyInUse |
+
 ## Reproduce
 
 ```bash
