@@ -105,6 +105,26 @@ export function drawInput({ kycIds, k, maxLtvBps, amount, collateral, rateBps, a
   };
 }
 
+/** The KYC credential the admin hands one borrower privately: k and its Merkle path (no full list). */
+export function kycCredential(kycIds, k) {
+  const kyc = new Tree(KYC_DEPTH, kycIds);
+  const pos = kyc.leaves.findIndex((x) => x === borrowerId(k));
+  if (pos < 0) throw new Error("this borrower is not in the KYC list");
+  const { path, bits } = kyc.path(pos);
+  return { k: k.toString(), kycRoot: kyc.root().toString(), kycPath: path.map(String), kycIdx: bits };
+}
+
+/** Draw input from a KYC credential instead of the whole list (what the browser has). */
+export function drawInputFromCredential({ cred, maxLtvBps, amount, collateral, rateBps, attSalt, loanSalt, ctx }) {
+  const k = BigInt(cred.k);
+  const id = borrowerId(k);
+  return {
+    kycRoot: BigInt(cred.kycRoot), maxLtvBps, loanAmount: amount, attCommitment: attCommitment(collateral, id, attSalt),
+    loanCommitment: loanCommitment(amount, id, rateBps, loanSalt), ctxHash: ctx,
+    k, kycPath: cred.kycPath.map(BigInt), kycIdx: cred.kycIdx, collateralValue: collateral, attSalt, rateBps, loanSalt,
+  };
+}
+
 /** leaves: every note commitment of the pool in leaf order (from NoteCreated events). */
 export function withdrawInput({ leaves, note, w, change, ctx }) {
   const t = new Tree(TREE_DEPTH, leaves);
@@ -128,9 +148,9 @@ export function proofToBytes(proof) {
   const ay = BigInt(proof.pi_a[1]);
   return { a: g1([proof.pi_a[0], ay === 0n ? 0n : FQ - ay]), b: g2(proof.pi_b), c: g1(proof.pi_c) };
 }
-/** wasm, zkey: paths (Node) or URLs / Uint8Arrays (browser). */
-export async function prove(input, wasm, zkey) {
-  const { proof, publicSignals } = await snarkjs.groth16.fullProve(str(input), wasm, zkey);
+/** wasm, zkey: paths (Node), URLs or { type: "mem", data } (browser). opts.singleThread: no workers. */
+export async function prove(input, wasm, zkey, opts = {}) {
+  const { proof, publicSignals } = await snarkjs.groth16.fullProve(str(input), wasm, zkey, undefined, {}, { singleThread: !!opts.singleThread });
   return { proof: proofToBytes(proof), publicSignals };
 }
 export async function terminate() { if (globalThis.curve_bn128) await globalThis.curve_bn128.terminate(); }

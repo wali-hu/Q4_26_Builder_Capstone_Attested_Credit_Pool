@@ -6,7 +6,9 @@
     "devnet:e2e": "tsx scripts/devnet-e2e.ts",
     "acp": "tsx scripts/acp.ts",
     "web": "cd web && python3 -m http.server 8080",
-    "web:check": "tsx scripts/web-check.ts"
+    "web:check": "tsx scripts/web-check.ts",
+    "web:v2": "python3 -m http.server 8080 --bind 127.0.0.1  # open http://127.0.0.1:8080/web/v2/",
+    "web:v2:build": "web/v2/build.sh"
   },
   "dependencies": {
     "@anchor-lang/core": "1.1.2",

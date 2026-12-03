@@ -1,0 +1,2090 @@
+{
+  "address": "EXB4gXKedBYu7UKvYvifdq4K9fARbeZyALroQUdUftjJ",
+  "metadata": {
+    "name": "private_credit_pool",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Private Credit Pool: a USDC lending pool where borrowers prove LTV and KYC in zero knowledge and investors hold private notes"
+  },
+  "instructions": [
+    {
+      "name": "create_pool",
+      "docs": [
+        "IX-101 (UC-01)"
+      ],
+      "discriminator": [
+        233,
+        146,
+        209,
+        142,
+        207,
+        104,
+        64,
+        188
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "usdc_mint",
+          "docs": [
+            "REQ-105: classic SPL Token only (`Account<Mint>` checks owner, Token-2022 gets 3007)."
+          ]
+        },
+        {
+          "name": "pool",
+          "docs": [
+            "REQ-104: a second `init` at the same address fails with System Custom(0)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "admin"
+              },
+              {
+                "kind": "arg",
+                "path": "pool_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tree",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "pool_id",
+          "type": "u64"
+        },
+        {
+          "name": "relayer",
+          "type": "pubkey"
+        },
+        {
+          "name": "viewing_pubkey",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "max_ltv_bps",
+          "type": "u16"
+        },
+        {
+          "name": "loan_term_secs",
+          "type": "i64"
+        },
+        {
+          "name": "max_attestation_age_secs",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "deposit",
+      "docs": [
+        "IX-104 (UC-04)"
+      ],
+      "discriminator": [
+        242,
+        35,
+        198,
+        137,
+        82,
+        225,
+        242,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "investor",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "PrivatePool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "PrivatePool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tree",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "docs": [
+            "REQ-118"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "investor_usdc",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "inner",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "encrypted_note",
+          "type": "bytes"
+        }
+      ]
+    },
+    {
+      "name": "draw_loan",
+      "docs": [
+        "IX-105 (UC-05). `att_commitment` must equal the one in the signed Ed25519 message; it is",
+        "an argument only because it is a seed of the attestation record."
+      ],
+      "discriminator": [
+        137,
+        253,
+        26,
+        124,
+        219,
+        121,
+        115,
+        59
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "docs": [
+            "REQ-120"
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "PrivatePool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "PrivatePool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "docs": [
+            "REQ-129: a loan commitment is used once."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "arg",
+                "path": "loan_commitment"
+              }
+            ]
+          }
+        },
+        {
+          "name": "attestation",
+          "docs": [
+            "REQ-128: an attestation is used once."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  116,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "arg",
+                "path": "att_commitment"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "recipient_usdc",
+          "docs": [
+            "REQ-132: any owner (a fresh address), but the pool's stablecoin."
+          ],
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "proof",
+          "type": {
+            "defined": {
+              "name": "Groth16Proof"
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "loan_commitment",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "att_commitment",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "grant_auditor",
+      "docs": [
+        "IX-109 (UC-07)"
+      ],
+      "discriminator": [
+        39,
+        25,
+        30,
+        66,
+        99,
+        223,
+        215,
+        91
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "PrivatePool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "PrivatePool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "grant",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  114,
+                  97,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "arg",
+                "path": "auditor"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "auditor",
+          "type": "pubkey"
+        },
+        {
+          "name": "auditor_x25519",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "encrypted_viewing_key",
+          "type": "bytes"
+        }
+      ]
+    },
+    {
+      "name": "post_loan_note",
+      "docs": [
+        "IX-106 (UC-05)"
+      ],
+      "discriminator": [
+        223,
+        164,
+        71,
+        65,
+        213,
+        86,
+        161,
+        106
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "PrivatePool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "PrivatePool"
+              }
+            ]
+          },
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "loan",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "encrypted_note",
+          "type": "bytes"
+        }
+      ]
+    },
+    {
+      "name": "record_audit",
+      "docs": [
+        "IX-110 (UC-08)"
+      ],
+      "discriminator": [
+        50,
+        115,
+        90,
+        228,
+        160,
+        190,
+        231,
+        179
+      ],
+      "accounts": [
+        {
+          "name": "auditor",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "PrivatePool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "PrivatePool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tree",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "grant",
+          "docs": [
+            "foreign grant gives NotAuditor (REQ-139)."
+          ]
+        },
+        {
+          "name": "audit",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  100,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.audit_count",
+                "account": "PrivatePool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "report_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "repay_loan",
+      "docs": [
+        "IX-107 (UC-06)"
+      ],
+      "discriminator": [
+        224,
+        93,
+        144,
+        77,
+        61,
+        17,
+        137,
+        54
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "PrivatePool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "PrivatePool"
+              }
+            ]
+          },
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "loan",
+          "docs": [
+            "REQ-136"
+          ],
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "payer_usdc",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_attestor",
+      "docs": [
+        "IX-103 (UC-03)"
+      ],
+      "discriminator": [
+        95,
+        11,
+        236,
+        157,
+        234,
+        146,
+        163,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "PrivatePool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "PrivatePool"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "attestor",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "set_kyc_root",
+      "docs": [
+        "IX-102 (UC-02)"
+      ],
+      "discriminator": [
+        56,
+        11,
+        185,
+        165,
+        139,
+        24,
+        240,
+        161
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "PrivatePool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "PrivatePool"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "root",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "withdraw",
+      "docs": [
+        "IX-111 (UC-09)"
+      ],
+      "discriminator": [
+        183,
+        18,
+        70,
+        156,
+        148,
+        109,
+        161,
+        34
+      ],
+      "accounts": [
+        {
+          "name": "submitter",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "PrivatePool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "PrivatePool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tree",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "nullifier",
+          "docs": [
+            "REQ-142: double spend refused by `init`."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  117,
+                  108,
+                  108,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "arg",
+                "path": "nullifier_hash"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "recipient_usdc",
+          "writable": true
+        },
+        {
+          "name": "fee_usdc",
+          "docs": [
+            "REQ-147: may be the recipient itself (a fresh wallet that submits its own withdraw).",
+            "`dup` lifts Anchor's duplicate-mutable check for this field only; a token account is not",
+            "written back by Anchor on exit (not owned by this program), so a duplicate is safe."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "proof",
+          "type": {
+            "defined": {
+              "name": "Groth16Proof"
+            }
+          }
+        },
+        {
+          "name": "root",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "nullifier_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "withdraw_shares",
+          "type": "u64"
+        },
+        {
+          "name": "change_commitment",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "relayer_fee",
+          "type": "u64"
+        },
+        {
+          "name": "encrypted_note",
+          "type": "bytes"
+        }
+      ]
+    },
+    {
+      "name": "write_off_loan",
+      "docs": [
+        "IX-108"
+      ],
+      "discriminator": [
+        48,
+        159,
+        110,
+        65,
+        250,
+        223,
+        92,
+        44
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.admin",
+                "account": "PrivatePool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.pool_id",
+                "account": "PrivatePool"
+              }
+            ]
+          },
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "loan",
+          "writable": true
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "AttestationRecord",
+      "discriminator": [
+        33,
+        137,
+        13,
+        193,
+        39,
+        232,
+        216,
+        63
+      ]
+    },
+    {
+      "name": "AuditRecord",
+      "discriminator": [
+        23,
+        133,
+        250,
+        12,
+        85,
+        60,
+        64,
+        139
+      ]
+    },
+    {
+      "name": "AuditorGrant",
+      "discriminator": [
+        18,
+        180,
+        34,
+        217,
+        251,
+        105,
+        167,
+        40
+      ]
+    },
+    {
+      "name": "LoanRecord",
+      "discriminator": [
+        172,
+        12,
+        31,
+        200,
+        122,
+        175,
+        169,
+        67
+      ]
+    },
+    {
+      "name": "NoteTree",
+      "discriminator": [
+        163,
+        196,
+        164,
+        169,
+        176,
+        98,
+        32,
+        121
+      ]
+    },
+    {
+      "name": "NullifierRecord",
+      "discriminator": [
+        56,
+        18,
+        57,
+        175,
+        69,
+        202,
+        189,
+        70
+      ]
+    },
+    {
+      "name": "PrivatePool",
+      "discriminator": [
+        132,
+        198,
+        208,
+        5,
+        198,
+        13,
+        18,
+        95
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "AuditorGranted",
+      "discriminator": [
+        139,
+        57,
+        13,
+        98,
+        1,
+        180,
+        133,
+        249
+      ]
+    },
+    {
+      "name": "LoanDrawn",
+      "discriminator": [
+        119,
+        150,
+        88,
+        136,
+        198,
+        230,
+        205,
+        163
+      ]
+    },
+    {
+      "name": "LoanNotePosted",
+      "discriminator": [
+        186,
+        105,
+        101,
+        62,
+        47,
+        14,
+        220,
+        195
+      ]
+    },
+    {
+      "name": "NoteCreated",
+      "discriminator": [
+        173,
+        155,
+        50,
+        250,
+        162,
+        108,
+        244,
+        218
+      ]
+    },
+    {
+      "name": "NoteSpent",
+      "discriminator": [
+        151,
+        0,
+        178,
+        36,
+        79,
+        241,
+        60,
+        71
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "InvalidLtv",
+      "msg": "Max LTV must be between 1 and 10,000 bps"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidTerm",
+      "msg": "Loan term must be positive"
+    },
+    {
+      "code": 6002,
+      "name": "InvalidAttestationAge",
+      "msg": "Max attestation age must be positive"
+    },
+    {
+      "code": 6003,
+      "name": "InvalidAttestor",
+      "msg": "Attestor cannot be the admin, the relayer or the default key"
+    },
+    {
+      "code": 6004,
+      "name": "ZeroAmount",
+      "msg": "Amount must be greater than zero"
+    },
+    {
+      "code": 6005,
+      "name": "ZeroShares",
+      "msg": "Deposit would issue zero shares"
+    },
+    {
+      "code": 6006,
+      "name": "PoolValueZero",
+      "msg": "Pool has shares but no value"
+    },
+    {
+      "code": 6007,
+      "name": "NotAdmin",
+      "msg": "Signer is not the pool admin"
+    },
+    {
+      "code": 6008,
+      "name": "NotRelayer",
+      "msg": "Signer is not the pool relayer"
+    },
+    {
+      "code": 6009,
+      "name": "KycRootNotSet",
+      "msg": "KYC root is not set"
+    },
+    {
+      "code": 6010,
+      "name": "AttestorNotSet",
+      "msg": "Attestor is not set"
+    },
+    {
+      "code": 6011,
+      "name": "InvalidFieldElement",
+      "msg": "Value is not a field element below the BN254 modulus"
+    },
+    {
+      "code": 6012,
+      "name": "BadEd25519Layout",
+      "msg": "Ed25519 instruction layout is not the expected one"
+    },
+    {
+      "code": 6013,
+      "name": "WrongAttestor",
+      "msg": "Attestation is not signed by the pool attestor"
+    },
+    {
+      "code": 6014,
+      "name": "BadAttestationMessage",
+      "msg": "Attestation message is not for this pool"
+    },
+    {
+      "code": 6015,
+      "name": "AttestationExpired",
+      "msg": "Attestation is too old"
+    },
+    {
+      "code": 6016,
+      "name": "AttestationFromFuture",
+      "msg": "Attestation is dated in the future"
+    },
+    {
+      "code": 6017,
+      "name": "InvalidProof",
+      "msg": "Proof is not valid"
+    },
+    {
+      "code": 6018,
+      "name": "InsufficientLiquidity",
+      "msg": "Not enough idle stablecoin in the pool"
+    },
+    {
+      "code": 6019,
+      "name": "UnknownRoot",
+      "msg": "Root is not in the pool's recent root history"
+    },
+    {
+      "code": 6020,
+      "name": "LoanNotDrawn",
+      "msg": "Loan is not drawn"
+    },
+    {
+      "code": 6021,
+      "name": "RepayTooLow",
+      "msg": "Repay amount is below the principal"
+    },
+    {
+      "code": 6022,
+      "name": "NotYetDue",
+      "msg": "Loan is not yet past its due date"
+    },
+    {
+      "code": 6023,
+      "name": "MissingEd25519",
+      "msg": "No Ed25519 instruction right before this one"
+    },
+    {
+      "code": 6024,
+      "name": "ZeroPayout",
+      "msg": "Payout would be zero"
+    },
+    {
+      "code": 6025,
+      "name": "FeeTooHigh",
+      "msg": "Relayer fee is above the payout"
+    },
+    {
+      "code": 6026,
+      "name": "WrongPool",
+      "msg": "Account belongs to another pool"
+    },
+    {
+      "code": 6027,
+      "name": "WrongMint",
+      "msg": "Token mint is not the pool's stablecoin"
+    },
+    {
+      "code": 6028,
+      "name": "NoteTooLarge",
+      "msg": "Encrypted blob is too large"
+    },
+    {
+      "code": 6029,
+      "name": "NotePosted",
+      "msg": "Loan note already posted"
+    },
+    {
+      "code": 6030,
+      "name": "TreeFull",
+      "msg": "Note tree is full"
+    },
+    {
+      "code": 6031,
+      "name": "InsufficientShares",
+      "msg": "More shares than the pool has"
+    },
+    {
+      "code": 6032,
+      "name": "MathOverflow",
+      "msg": "Math overflow"
+    },
+    {
+      "code": 6033,
+      "name": "NotAuditor",
+      "msg": "Signer has no auditor grant for this pool"
+    }
+  ],
+  "types": [
+    {
+      "name": "AttestationRecord",
+      "docs": [
+        "PDA [\"att\", pool, att_commitment]. Its existence refuses a reused attestation."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_commitment",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "used_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AuditRecord",
+      "docs": [
+        "PDA [\"audit\", pool, index LE]. Created by IX-110."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "auditor",
+            "type": "pubkey"
+          },
+          {
+            "name": "index",
+            "type": "u32"
+          },
+          {
+            "name": "report_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "idle_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "total_outstanding",
+            "type": "u64"
+          },
+          {
+            "name": "total_shares",
+            "type": "u64"
+          },
+          {
+            "name": "next_index",
+            "type": "u32"
+          },
+          {
+            "name": "audited_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AuditorGrant",
+      "docs": [
+        "PDA [\"grant\", pool, auditor]. Created by IX-109."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "auditor",
+            "type": "pubkey"
+          },
+          {
+            "name": "auditor_x25519",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "encrypted_viewing_key",
+            "type": "bytes"
+          },
+          {
+            "name": "granted_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AuditorGranted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "auditor",
+            "type": "pubkey"
+          },
+          {
+            "name": "granted_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Groth16Proof",
+      "docs": [
+        "Groth16 proof in groth16-solana's byte layout (A negated, big-endian, G2 as c1 || c0)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "a",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          },
+          {
+            "name": "b",
+            "type": {
+              "array": [
+                "u8",
+                128
+              ]
+            }
+          },
+          {
+            "name": "c",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "LoanDrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_commitment",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "due_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LoanNotePosted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_commitment",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "encrypted_note",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LoanRecord",
+      "docs": [
+        "PDA [\"loan\", pool, loan_commitment]. Created by IX-105. Holds no borrower data."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "commitment",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "principal",
+            "type": "u64"
+          },
+          {
+            "name": "drawn_at",
+            "type": "i64"
+          },
+          {
+            "name": "due_at",
+            "type": "i64"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "LoanStatus"
+              }
+            }
+          },
+          {
+            "name": "repaid_amount",
+            "type": "u64"
+          },
+          {
+            "name": "closed_at",
+            "type": "i64"
+          },
+          {
+            "name": "note_posted",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LoanStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Drawn"
+          },
+          {
+            "name": "Repaid"
+          },
+          {
+            "name": "WrittenOff"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NoteCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "commitment",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "leaf_index",
+            "type": "u32"
+          },
+          {
+            "name": "encrypted_note",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NoteSpent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "nullifier_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "withdraw_shares",
+            "type": "u64"
+          },
+          {
+            "name": "payout",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NoteTree",
+      "docs": [
+        "PDA [\"tree\", pool]. Incremental Poseidon Merkle tree of note commitments. Zero-copy: a borsh",
+        "account of this size overflows the 4 KB SBF stack (NOTES.md, 2 Dec)."
+      ],
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "next_index",
+            "type": "u32"
+          },
+          {
+            "name": "root_index",
+            "docs": [
+              "Index in `roots` of the current root."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "filled_subtrees",
+            "type": {
+              "array": [
+                {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                },
+                20
+              ]
+            }
+          },
+          {
+            "name": "roots",
+            "type": {
+              "array": [
+                {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                },
+                30
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "NullifierRecord",
+      "docs": [
+        "PDA [\"nullifier\", pool, nullifier_hash]. Its existence refuses a double spend."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "spent_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PrivatePool",
+      "docs": [
+        "PDA [\"ppool\", admin, pool_id LE]. Created by IX-101."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "pool_id",
+            "type": "u64"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "relayer",
+            "docs": [
+              "The fund relayer: the only signer of draws and loan notes."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "attestor",
+            "docs": [
+              "Ed25519 key of the collateral attestor; `Pubkey::default()` = unset."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "viewing_pubkey",
+            "docs": [
+              "x25519 public key every note is encrypted to."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "max_ltv_bps",
+            "type": "u16"
+          },
+          {
+            "name": "loan_term_secs",
+            "type": "i64"
+          },
+          {
+            "name": "max_attestation_age_secs",
+            "type": "i64"
+          },
+          {
+            "name": "kyc_root",
+            "docs": [
+              "Root of the admin's KYC allowlist tree (big-endian field element); zero = unset."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "idle_usdc",
+            "docs": [
+              "Recorded idle stablecoin (never the vault balance)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_outstanding",
+            "type": "u64"
+          },
+          {
+            "name": "total_shares",
+            "docs": [
+              "Sum of the shares of all unspent notes."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "audit_count",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "tree_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}
