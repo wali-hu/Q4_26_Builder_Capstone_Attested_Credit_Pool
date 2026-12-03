@@ -324,13 +324,13 @@ else stop adding. v1 frozen at tag `v1.0-public`.
 
 | Step | Status |
 |---|---|
-| 1. Tag v1, branch, LOI, verify early, SPEC-v2 | done, approved 3 Dec (REQ-175 added, erratum E1 pending OK) |
+| 1. Tag v1, branch, LOI, verify early, SPEC-v2 | done, approved 3 Dec (REQ-175 added, erratum E1 approved 3 Dec) |
 | 2. Failing tests (program + circuits) | done: 55 program + 13 circuit tests, all failing (3 Dec) |
 | 3. Circuits + trusted setup + VKs in Rust | done: 13/13 circuit tests (3 Dec) |
 | 4. Program, adversarial tests, CU | done: 55/55 spec + 8/8 adversarial; draw tx 135,678 CU / 1,072 B, withdraw 155,724 CU / 1,144 B |
 | 5. Relayer, viewing key, auditor script | done: full flow green on a local validator |
 | 6. Browser prover | bundle verified in Node (8/8); real-browser run pending (Chromium needs libnss3) |
-| 7. Devnet + DEVNET-v2.md + observer view | waiting for OK: deploy costs ~1.12 SOL |
+| 7. Devnet + DEVNET-v2.md + observer view | done 3 Dec: SBPF v3 program EXB4g...UftjJ, full private flow green on devnet (17 steps, all finalized), observer view |
 | 8. Fresh review, fix, merge to main | |
 | 9. README, diagram, DECK, VIDEO_SCRIPT | |
 
@@ -377,3 +377,22 @@ signature, aur saare offsets usi instruction ke andar fixed jagah par. Warna att
 verify karwa deta aur hum T ki key padh lete (offset spoofing). Phir message ka domain, pool, commitment aur age, phir
 field checks (x aur x+r do alag PDA ban jaate, double spend), aur aakhir mein Groth16. Proof ke public inputs mein
 ctxHash hai: sha256(pool, recipient), is liye koi relayer proof utha kar paisa apne account mein nahi bhej sakta."
+
+### 3 Dec, step 7 (devnet)
+
+- Devnet (Agave 4.5) refuses new SBPF v0/v1/v2 programs since slot 528,768,000 (SIMD-0500). Built SBPF v3 with
+  `--tools-version v1.54 --arch v3`. solana-cli 3.0.13 cannot parse a new v3 ELF, so `scripts/v2/deploy-loader.ts`
+  uploads and deploys with raw loader-v3 instructions. On-chain sha256 = local build. Cost 0.963 SOL.
+- LiteSVM 0.10 cannot load the new v3 file either; the 63 LiteSVM tests stay on the v2 build of the same source,
+  devnet exercises the v3 binary. Open item for step 8: try LiteSVM 0.18 to test the exact v3 binary.
+- `e2e.ts --pool 1` on devnet: all green, final idle 1,039.6 / outstanding 100 / shares 1,100, auditor ok with sme-2
+  flagged, replayed withdraw refused. Draw 126,207 CU, withdraw 141,763 CU (about 7% below the v2 build). Run cost
+  0.224 SOL. Wallet now 3.985 SOL.
+- `scripts/v2/observer.ts <pool>`: table of signers + events from public data only. In DEVNET-v2.md.
+
+**Class mein kaise samjhana hai (step 7):** "Devnet par naya program sirf SBPF v3 mein deploy hota hai, kyunke
+SIMD-0500 feature ne v0, v1, v2 ka naya deploy band kar diya. Purane programs chalte rehte hain. Hamara CLI purana
+tha aur naye v3 ELF ko parse nahi kar sakta tha, is liye maine loader ki teen instructions khud bheji: buffer
+banao, 1000-byte tukdon mein likho, phir deploy. Check sirf cluster karta hai. Observer table dikhati hai ke loan
+aur withdraw par signer sirf relayer hai, aur paisa fresh address par jaata hai, is liye borrower ka wallet kahin
+nazar nahi aata."
