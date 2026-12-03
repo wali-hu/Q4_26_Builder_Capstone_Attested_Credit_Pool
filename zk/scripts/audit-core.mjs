@@ -12,7 +12,7 @@ import { buildPoseidon } from "circomlibjs";
 import { PublicKey } from "@solana/web3.js";
 import { decrypt, fromHex, toHex } from "./notecrypt.mjs";
 
-const poseidon = await buildPoseidon();
+let poseidon;
 const H = (xs) => poseidon.F.toObject(poseidon(xs.map(BigInt)));
 const big = (b) => BigInt(toHex(b));
 const hex32 = (x) => "0x" + BigInt(x).toString(16).padStart(64, "0");
@@ -48,7 +48,8 @@ export function parseEvents(logs, pool) {
   return out;
 }
 
-export function audit(input) {
+export async function audit(input) {
+  poseidon ??= await buildPoseidon();
   const errors = [];
   const flags = [];
   const grant = decrypt(fromHex(input.auditorSecret), fromHex(input.grantBlob));
@@ -102,6 +103,8 @@ export function audit(input) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  process.stdout.write(JSON.stringify(audit(JSON.parse(readFileSync(0, "utf8")))));
-  process.exit(0);
+  audit(JSON.parse(readFileSync(0, "utf8"))).then((r) => {
+    process.stdout.write(JSON.stringify(r));
+    process.exit(0);
+  });
 }
