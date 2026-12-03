@@ -1,4 +1,5 @@
 //! Spec tests for docs/SPEC-v2.md: one test per requirement, named req_1NN_*.
+mod adversarial;
 mod common;
 mod privacy;
 mod rules;
