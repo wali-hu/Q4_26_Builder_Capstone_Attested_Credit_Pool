@@ -331,8 +331,8 @@ else stop adding. v1 frozen at tag `v1.0-public`.
 | 5. Relayer, viewing key, auditor script | done: full flow green on a local validator |
 | 6. Browser prover | bundle verified in Node (8/8); real-browser run pending (Chromium needs libnss3) |
 | 7. Devnet + DEVNET-v2.md + observer view | done 3 Dec: SBPF v3 program EXB4g...UftjJ, full private flow green on devnet (17 steps, all finalized), observer view |
-| 8. Fresh review, fix, merge to main | |
-| 9. README, diagram, DECK, VIDEO_SCRIPT | |
+| 8. Fresh review, fix, merge to main | review done 3 Dec; off-chain findings fixed and verified; program-level findings wait for your decision; merge after |
+| 9. README, diagram, DECK, VIDEO_SCRIPT | done 3 Dec (README v2 + v1, architecture-v2, deck, script); browser run still needs libnss3 |
 
 ### 2 to 3 Dec 2026
 - Tagged main as `v1.0-public` (pushed), created `v2-privacy` (pushed).
@@ -396,3 +396,29 @@ tha aur naye v3 ELF ko parse nahi kar sakta tha, is liye maine loader ki teen in
 banao, 1000-byte tukdon mein likho, phir deploy. Check sirf cluster karta hai. Observer table dikhati hai ke loan
 aur withdraw par signer sirf relayer hai, aur paisa fresh address par jaata hai, is liye borrower ka wallet kahin
 nazar nahi aata."
+
+### 3 Dec, step 8 (independent review)
+
+A fresh reviewer got only SPEC-v2 and the diff (no build, no other files). No on-chain way to take vault funds
+found; the checked-and-correct list covers Ed25519 introspection, field checks, public input order, PDA seeds,
+re-init and double spend, the Merkle tree, share math, ctxHash binding and the circuits.
+
+Fixed off-chain (commit 1aef352), verified on a local validator (e2e green, web-check 14/14) and on devnet
+(auditor report ok with the new checks):
+- events only from our program's own invoke frame (`zk/client/logs.mjs`, 4 unit tests), pagination, duplicate
+  leaves refused, tree rebuilt and compared with the on-chain root (client and auditor);
+- auditor flags a repay below principal + flat-rate interest;
+- web page: pool address from the user, relayer must serve that pool and program, fee cap + confirm, text only
+  (no innerHTML from the relayer or files), secrets kept before sending;
+- relayer: payout account created inside the same transaction, recipient owner checked, draw needs the loan
+  note, which it opens and checks against the proof and a minimum rate; CORS only for the local page.
+
+Waiting for a decision (program or spec changes): deposit `expected_shares`, withdraw `min_payout`, note hash in
+the withdraw ctxHash, spec text corrections (root_index u32, privacy wording, event authenticity, interest model).
+Documented, not changed: payout to the vault, overdue loans at face value, first-depositor dust.
+
+**Class mein kaise samjhana hai (step 8):** "Reviewer ko sirf spec aur diff diya, taake woh meri soch se
+mutasir na ho. Program mein paisa churane ka rasta nahi mila, lekin off-chain hisson mein asal masle the: koi bhi
+program hamare event jaisi bytes log kar sakta tha, to auditor aur browser dhoka kha sakte the. Fix: log mein
+invoke stack track karo, sirf woh 'Program data' line maano jo hamare program ne khud likhi. Aur page pool ka
+address relayer se le raha tha; ab user deta hai, aur relayer ki fee ki hadd user set karta hai."

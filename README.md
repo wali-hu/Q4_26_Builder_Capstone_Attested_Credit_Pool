@@ -116,15 +116,17 @@ only):
 ```bash
 npm run v2:build:test                                          # SBPF v2 build for LiteSVM
 cargo test -p private-credit-pool --test spec -- --test-threads=2   # 63 tests
-node --test --test-concurrency=1 zk/test/*.test.mjs            # 13 circuit tests
+node --test --test-concurrency=1 zk/test/*.test.mjs            # 13 circuit + 4 event-authenticity tests
 ```
 
 | Suite | Result |
 |---|---|
 | program spec (REQ-101 to 154 and privacy claims REQ-170 to 175: 55 tests) + 8 adversarial | 63 passed |
 | circuits (REQ-160 to 169: witness tests, constraint counts, verifying keys) | 13 passed |
+| event authenticity (`zk/test/logs.test.mjs`, added after review) | 4 passed |
 | full flow on devnet (`scripts/v2/e2e.ts`) | all steps finalized, audit ok |
-| browser bundle run in Node (`scripts/v2/web-check.ts`, local validator) | 8/8 |
+| browser bundle run in Node (`scripts/v2/web-check.ts`, local validator), incl. 6 relayer and client refusals | 14/14 |
+| refusals simulated against the deployed v3 binary (`scripts/v2/devnet-negative.ts`) | 7/7 |
 
 The spec tests were written before the code, from [docs/SPEC-v2.md](docs/SPEC-v2.md), and never edited to make code
 pass. The adversarial tests add garbage proofs, a draw proof used as a withdraw proof, another pool's tree, forged
