@@ -1,28 +1,29 @@
-# Attested Credit Pool: Demo Day deck outline
+# Attested Credit Pool v2 (Private Credit Pool): Demo Day deck outline
 
 10 slides, about 5 minutes. Each slide: what is on it, what to say, what to show. Slides marked
 **(your words)** reuse your own LOI / spec text; read them again and change anything you would not
-defend live. No number on a slide that is not in the repo or DEVNET.md.
+defend live. No number on a slide that is not in the repo, DEVNET.md or DEVNET-v2.md.
 
 ---
 
 ## 1. Title
 
-- **Attested Credit Pool**: a lending pool where a loan pays out only after its evidence is checked by
-  named wallets and by the program.
+- **Private Credit Pool**: SME lending on Solana where the program enforces the credit rules, but nobody
+  watching the chain learns who borrowed or what their collateral is worth.
 - Muhammad Abdullah (`wali-hu`), Team World Labs · Turbin3 Builders Cohort Q4 2026 · live on Solana devnet.
-- Visual: the architecture diagram (`docs/architecture.png`), small.
-- Say: "One sentence: no USDC leaves the pool until the collateral is attested, the committee has
-  approved, and the program has checked the LTV."
+- Visual: the v2 architecture diagram (`docs/architecture-v2.png`), small.
+- Say: "One sentence: no USDC leaves the pool without a KYC proof, an attested collateral value and an LTV
+  check, and the chain still cannot tell which business borrowed."
 
 ## 2. The problem
 
-- A private credit fund pays out a loan after a valuer checks the collateral and a credit committee
-  signs off.
-- That trail lives in spreadsheets, emails and PDFs. Investors and auditors see it in periodic reports.
-- They have to trust that the fund followed its own rules: valued collateral, enough approvals, LTV
-  within the limit.
-- Visual: three icons (spreadsheet, email, PDF) with a question mark between them and "investor".
+- A private credit fund pays out a loan after a valuer checks the collateral and a credit committee signs
+  off. That trail lives in spreadsheets, emails and PDFs; investors and auditors have to trust it.
+- Putting the trail on a public chain fixes trust, but publishes every borrower, every loan and every
+  collateral value forever. No SME or fund accepts that. (v1 of this project did exactly that, on purpose,
+  to show the gap.)
+- Visual: left, a spreadsheet with a question mark; right, a block explorer page with a borrower's wallet
+  and collateral value circled in red.
 
 ## 3. Whose pain (your words)
 
@@ -36,68 +37,65 @@ defend live. No number on a slide that is not in the repo or DEVNET.md.
 
 ## 4. The solution
 
-- Every step is a wallet-signed, timestamped record on Solana:
-  request (with the sha256 of the collateral documents) -> attest -> committee approvals -> draw ->
-  repay or write-off.
-- The **program** refuses the payout unless: attested, approvals >= threshold,
-  `amount <= collateral x max LTV`, attestation fresh, enough idle USDC.
-- Investors hold pool shares; repaid fees raise the share price, write-offs lower it.
-- An auditor checks every loan on-chain without trusting the fund's records.
-- Visual: the loan status chain (Requested -> Attested -> Drawn -> Repaid / WrittenOff).
+- Investors deposit USDC and get a private note in an on-chain Merkle tree.
+- The borrower proves with Groth16, in its browser, that it is on the fund's KYC list and that
+  `amount x 10000 <= collateral x max LTV`, without revealing who it is or the collateral.
+- The attestor signs the collateral commitment with Ed25519; the program checks that signature in the same
+  transaction (instructions sysvar) and records it as used.
+- The fund relayer submits the draw, the money goes to a fresh address. Withdrawals reveal only a nullifier.
+- The fund's viewing key opens every note; an auditor it grants checks the books and records the audit
+  on-chain.
+- Visual: the six steps of "How it works" in the README, one line each.
 
-## 5. Demo (live or recorded)
+## 5. Demo (recorded, devnet)
 
-- Terminal with `./acp`, one command per step, pool on devnet:
-  1. `./acp status`: V 5,000, S 5,000, price 1
-  2. two approvals -> `./acp draw`: V stays 5,000 (idle -> lent out)
-  3. `./acp repay`: V 5,020, price 1.004 (the fee is the investors' income)
-  4. `./acp withdraw` 1,000 shares: investor2 receives 1,004 USDC
-  5. `./acp write-off` before the due date: **refused, 6031 NotYetDue**; after the 60 s term it goes
-     through: V 4,016 -> 3,516 (the 500 principal), price 0.879
-- Web UI (`web/index.html`): connect a wallet, see the pool, deposit / approve / withdraw.
-- Every transaction is in DEVNET.md with its explorer link.
-- Backup: the recorded run (pool 2) if devnet is slow.
+- `npx tsx scripts/v2/e2e.ts --pool <id>`: two deposits, two private draws (proof made in about 1 s),
+  repay from the payout address, a relayed withdraw, the same withdraw replayed and **refused**, auditor
+  grant, audit.
+- Explorer, a draw transaction: three instructions (compute budget, Ed25519, `draw_loan`), one signer: the
+  relayer. No borrower wallet anywhere.
+- `scripts/v2/observer.ts`: the table of everything an outsider can see (DEVNET-v2.md).
+- Auditor report: `ok: true`, and the loan whose note was never posted is **flagged**.
+- Backup: the recorded run of pool 1 in DEVNET-v2.md if devnet is slow.
 
 ## 6. Why Solana
 
-- USDC settles on a public chain where the liquidity already is (Circle USDC on Solana), not on a
-  separate permissioned network.
-- Each approval or attestation is its own cheap transaction (a 5,000-lamport fee), so a per-step audit
-  trail costs almost nothing; the biggest instruction uses under 60,000 compute units.
-- PDAs give every loan and every evidence hash its own address: "one use of a document hash per pool"
-  is enforced by the address itself, not by an `if`.
-- For the private version (slide 9): Solana verifies Groth16 proofs on-chain (alt_bn128 syscalls),
-  which you have already shipped in another program.
+- On-chain Groth16 verification with the alt_bn128 syscalls and Poseidon as a syscall: a full private draw
+  is one transaction of 1,072 bytes and 126,207 compute units; a withdraw 1,062 bytes and 141,763 CU
+  (measured on devnet).
+- The Ed25519 precompile lets the program check the attestor's signature in the same transaction, so an
+  attestation cannot be used without the proof, or twice.
+- PDAs make "once" an address: one nullifier record per spent note, one attestation record per collateral
+  commitment.
+- USDC already settles here; the pool holds real SPL USDC in a vault only its PDA can sign for.
 
 ## 7. Security and tests
 
-- Spec first: 80 requirements with must-succeed / must-fail cases, tests written before the code.
-- **81 spec tests** (80 requirements + a two-pool rules fuzz) and **29 adversarial tests**, all passing:
-  other pool's accounts (6016 WrongPool), substituted vaults, forged and re-initialised accounts, wrong
-  token programs, u64::MAX inputs, compute units.
-- Each refusal test checks that no watched account changed.
-- Mutation check: removing a vault check made an attack test succeed, so the check carries weight.
-- Independent review by a fresh reviewer who saw only the spec and the diff: no critical or high finding.
-- On-chain binary checked byte for byte against the build.
+- Spec first: 65 requirements (program, circuits, privacy claims), each with must-succeed / must-fail
+  cases, tests written before the code and never edited to pass.
+- **63 program tests** (55 spec incl. privacy claims, 8 adversarial) and **13 circuit tests**, all passing.
+  Adversarial: garbage proofs, a draw proof used as a withdraw proof, another pool's tree, forged loan
+  accounts, share-math overflow, a foreign auditor grant.
+- The full flow ran on devnet against the deployed binary; the on-chain program matches the build byte for
+  byte.
+- Independent review by a fresh reviewer who saw only the spec and the diff: [fill after step 8].
 
 ## 8. Known limitations (be first to say them)
 
-- Fee sniping: a deposit right before a repayment takes most of the fee (proven by a test: 9.90 of
-  10 USDC). Fix: fee accrues over time.
-- Loss dodging: investors can withdraw before an overdue loan is written off. Fix: mark overdue
-  loans down.
-- Evidence hash not bound to the borrower: covered today by the attestor procedure. Fix: hash includes
-  the borrower.
-- v1 is public: borrower, amounts and collateral values are visible on-chain.
+- Demo trusted setup: one contribution plus a beacon; a real pool needs a multi-party ceremony.
+- Small anonymity set: with few notes, amounts and timing can link a withdraw to a deposit.
+- Repaying from the borrower's own wallet would reveal it; the demo repays from the payout address.
+- The fund (relayer, viewing key) is trusted not to censor and not to leak; it cannot steal, the proof
+  binds the recipient.
+- Interest is checked by the auditor, not on-chain.
 - Say: "I would rather show you the list than have you find it."
 
 ## 9. Roadmap
 
-- v2 economics: fee accrual over time, overdue mark-down, close finished loans and return rent, cancel a
-  request, upper bound on loan term.
-- v2 privacy (the LOI's goal): the attestor's signature and the LTV check inside a zero-knowledge proof;
-  KYC allowlist as a hidden Merkle set; auditor viewing key. The attestation is already its own step, so
-  it can be replaced by a proof without touching deposit, draw, repay, withdraw or write-off.
+- A multi-party trusted setup ceremony.
+- Committee approvals bound to the loan commitment (members sign the commitment, the program counts them).
+- Repay through the relayer by default; interest accrual over time (fixes fee sniping, carried over from v1).
+- A Squads-held relayer, so no single fund key submits draws.
 - Then: a real fund pilot on devnet with its own committee and attestor.
 
 ## 10. Founder fit and the ask (your words)
