@@ -116,3 +116,30 @@ Spike program `programs/zk_probe` (never deployed) + `zk/probe/probe.circom` (6 
   which the probe had already matched against the on-chain Poseidon syscall.
 - Harness fix (stricter, not weaker): `fails()` in `zk/test/helpers.mjs` counted a missing `.wasm` (ENOENT) as "the
   circuit rejected the input", so 3 circuit tests passed before any circuit existed. It now rethrows I/O errors.
+
+## 3 Dec 2026 (devnet deploy: SBPF versions)
+
+- Devnet runs Agave **4.5.0-rc.1** (`getVersion`); local solana-cli is 3.0.13.
+- Feature accounts read on devnet (ids from `agave-feature-set` 4.5.0-rc.1 source):
+  - `disable_sbpf_v0_v1_v2_deployment` (SIMD-0500) `B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g`: active since
+    slot 528,768,000. New deploys of SBPF v0, v1 and v2 are refused; programs already deployed keep running
+    (v1 `GUJq...` was deployed at slot 528,579,256, before it).
+  - `enable_sbpf_v3_deployment_and_execution` `5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC`: active since slot
+    461,808,000.
+- The loader log for a v0 and for a v2 build was the same: "Detected sbpf_version required by the executable which
+  are not enabled". So devnet takes only SBPF v3 now.
+- `cargo build-sbf --tools-version v1.54 --arch v3` builds e_flags 3 (373,040 bytes; the v2 build is 402,120, v0
+  434,872).
+- The v3 feature was re-keyed: in `agave-feature-set` 3.1.14 (used by solana-cli 3.0.x and LiteSVM 0.10) it is
+  `BUwGLeF3Lxyfv1J1wY8biFHBB2hrk2QhbNftQf3VV3cC`, on devnet 4.5 it is `5cC3...`. Effects seen:
+  - `solana program deploy` (3.0.13) refuses the v3 file ("sbpf_version ... not enabled"; with
+    `--skip-feature-verify`: "Failed to parse ELF file: invalid file header"), before uploading anything.
+  - LiteSVM 0.10 (`solana-sbpf` 0.13.1) refuses to load it: `add_program` -> `InvalidAccountData`.
+  - Workaround for deploy: `scripts/v2/deploy-loader.ts` sends the loader-v3 instructions itself, so only the cluster
+    checks the ELF. The public devnet RPC answers 429 on bursts; the script writes in batches of 8 and resumes
+    (`BUFFER=<pubkey>`), writing only chunks that differ.
+  - Tests: the LiteSVM suite runs on the SBPF v2 build of the same source (`target/deploy`); the v3 build for devnet
+    goes to `target/deploy-v3`. The devnet e2e run is what exercises the v3 binary.
+- Devnet rent (`solana -u d rent`): 373,085 bytes (program data: 45 + ELF) = 0.961023475 SOL, 373,077 bytes
+  (buffer: 37 + ELF) = 0.961002875 SOL, i.e. about 2,575 lamports per byte. The buffer's
+  lamports go back to the payer at DeployWithMaxDataLen, so the deploy costs about 0.96 SOL plus fees.

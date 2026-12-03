@@ -8,7 +8,10 @@
     "web": "cd web && python3 -m http.server 8080",
     "web:check": "tsx scripts/web-check.ts",
     "web:v2": "python3 -m http.server 8080 --bind 127.0.0.1  # open http://127.0.0.1:8080/web/v2/",
-    "web:v2:build": "web/v2/build.sh"
+    "web:v2:build": "web/v2/build.sh",
+    "v2:build:test": "cargo build-sbf --tools-version v1.54 --arch v2 --manifest-path programs/private_credit_pool/Cargo.toml",
+    "v2:build:devnet": "cargo build-sbf --tools-version v1.54 --arch v3 --manifest-path programs/private_credit_pool/Cargo.toml --sbf-out-dir target/deploy-v3",
+    "v2:deploy:devnet": "tsx scripts/v2/deploy-loader.ts target/deploy-v3/private_credit_pool.so target/deploy/private_credit_pool-keypair.json"
   },
   "dependencies": {
     "@anchor-lang/core": "1.1.2",

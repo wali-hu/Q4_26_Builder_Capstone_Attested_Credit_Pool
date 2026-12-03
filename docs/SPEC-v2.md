@@ -541,7 +541,7 @@ requirements (REQ-170 to REQ-175): 65 in total. Adversarial and CU tests come on
 - Q2 approved. Q3 approved; `auditor.ts` flags loans with `note_posted = false`. Q4 approved.
 - Added REQ-175 (repay privacy) and the relayer-default withdraw path for REQ-172.
 
-**Erratum E1 (3 Dec 2026, needs your OK).** REQ-150 first said `deposits + repaid - payouts - written_off`.
+**Erratum E1 (3 Dec 2026, approved 3 Dec).** REQ-150 first said `deposits + repaid - payouts - written_off`.
 That is wrong: a draw moves USDC from idle to outstanding (V unchanged), and a repay adds `amount` to idle but
 removes `principal` from outstanding, so V grows only by the interest (v1 REQ-43 had "fees received" for the same
 reason). The test checks the corrected identity, which is stricter, not weaker.
