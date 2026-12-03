@@ -2205,6 +2205,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "private-credit-pool"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+ "base64 0.22.1",
+ "bytemuck",
+ "groth16-solana",
+ "litesvm",
+ "litesvm-token",
+ "serde_json",
+ "solana-account",
+ "solana-instructions-sysvar",
+ "solana-keypair",
+ "solana-message",
+ "solana-poseidon",
+ "solana-sha256-hasher",
+ "solana-signer",
+ "solana-transaction",
+]
+
+[[package]]
 name = "proc-macro-crate"
 version = "3.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

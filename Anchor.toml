@@ -6,9 +6,11 @@ skip-lint = false
 
 [programs.localnet]
 attested_credit_pool = "GUJqaYpPjLxVzw28dybQv3cScZUZVmxzqfaCzaA2V2Dm"
+private_credit_pool = "EXB4gXKedBYu7UKvYvifdq4K9fARbeZyALroQUdUftjJ"
 
 [programs.devnet]
 attested_credit_pool = "GUJqaYpPjLxVzw28dybQv3cScZUZVmxzqfaCzaA2V2Dm"
+private_credit_pool = "EXB4gXKedBYu7UKvYvifdq4K9fARbeZyALroQUdUftjJ"
 
 [provider]
 cluster = "localnet"

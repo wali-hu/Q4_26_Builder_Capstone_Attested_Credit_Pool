@@ -441,7 +441,7 @@ change_commitment, relayer_fee, encrypted_change_note)`.
 
 | Rule | Must hold after every step |
 |---|---|
-| REQ-150 | `idle + outstanding == deposits + repaid - payouts - written_off_principal` per pool |
+| REQ-150 | `idle + outstanding == deposits + interest - payouts - written_off_principal` per pool, where `interest = repaid amount - repaid principal` (erratum E1) |
 | REQ-151 | after any step except a write-off: `V_new * S_old >= V_old * S_new` (u128, when both S > 0) |
 | REQ-152 | `idle <= vault balance`; a direct donation changes neither V nor S |
 | REQ-153 | `S == sum of shares of unspent notes` (harness tracks notes) |
@@ -540,6 +540,14 @@ requirements (REQ-170 to REQ-175): 65 in total. Adversarial and CU tests come on
   commitment.
 - Q2 approved. Q3 approved; `auditor.ts` flags loans with `note_posted = false`. Q4 approved.
 - Added REQ-175 (repay privacy) and the relayer-default withdraw path for REQ-172.
+
+**Erratum E1 (3 Dec 2026, needs your OK).** REQ-150 first said `deposits + repaid - payouts - written_off`.
+That is wrong: a draw moves USDC from idle to outstanding (V unchanged), and a repay adds `amount` to idle but
+removes `principal` from outstanding, so V grows only by the interest (v1 REQ-43 had "fees received" for the same
+reason). The test checks the corrected identity, which is stricter, not weaker.
+
+**Interface note (no rule change).** `draw_loan` also takes `att_commitment` as an argument, because it is a seed
+of the attestation record; the program refuses it unless it equals the commitment in the signed message.
 
 Original questions:
 
