@@ -55,7 +55,7 @@ live cluster go here, each with how it was checked.
 ## 2 to 3 Dec 2026 (v2 private pool: verified before the spec)
 
 Spike program `programs/zk_probe` (never deployed) + `zk/probe/probe.circom` (6 public inputs). Test:
-`cargo test -p zk-probe --test probe -- --nocapture --test-threads=1` (4 passed).
+`cargo test -p zk-probe --test probe -- --nocapture --test-threads=1` (4 passed). Removed before the merge; kept in commit `4f46177`.
 
 - **groth16-solana 0.3.1** builds inside an Anchor 1.1.2 program. On-chain it calls the alt_bn128 syscalls through
   `pinocchio 0.10`; off-chain it uses `solana-bn254 3` (crate `Cargo.toml`). `Groth16Verifier::verify()` refuses a
@@ -143,3 +143,18 @@ Spike program `programs/zk_probe` (never deployed) + `zk/probe/probe.circom` (6 
 - Devnet rent (`solana -u d rent`): 373,085 bytes (program data: 45 + ELF) = 0.961023475 SOL, 373,077 bytes
   (buffer: 37 + ELF) = 0.961002875 SOL, i.e. about 2,575 lamports per byte. The buffer's
   lamports go back to the payer at DeployWithMaxDataLen, so the deploy costs about 0.96 SOL plus fees.
+
+## 6 Dec 2026 (devnet upgrade, compute units, relayer keep-alive)
+
+- Loader-v3 `Upgrade` (tag 3) to a 552-byte larger ELF succeeded on devnet without `ExtendProgram`: tx
+  `6bmtQW29a23RW8QABmkdCDDi1RP6SubAT9gVc7XqDmK2PCcoXBLddkiuHh6SRRELWpeHGacPa39CeEVTwft2F7c`, slot 529,973,064.
+  Afterwards the program data held the new 373,592-byte ELF and its sha256 equals the local build
+  (`697c9e9f...ee13c1c`). Cost 0.0033064 SOL. Seen on devnet (Agave 4.5.0-rc.1) only; not checked elsewhere.
+- Measured CU on devnet (`getTransaction`), upgraded binary, pool 2: deposit 41,298 (whole tx = our program);
+  draw 150,225 whole tx, of which our program 135,057 and the idempotent ATA instruction 15,018. On 3 Dec the
+  first binary used 32,290 (deposit) and 126,207 (whole draw tx, without the ATA instruction). The draw code did
+  not change between the two binaries; the cause of the difference is NOT established.
+- Simulated valid draw on the same binary: 129,207 CU (pool 1) and 135,207 CU (pool 2).
+- Node `http` server: default `keepAliveTimeout` is 5 s. A client that reuses a keep-alive socket after a longer
+  pause (here a ~5 s Groth16 proof between `/info` and `/withdraw`) can hit ECONNRESET. Seen in 2 of 3 web-check
+  runs; with `keepAliveTimeout = 65_000` and `headersTimeout = 66_000`, 3 of 3 runs passed.

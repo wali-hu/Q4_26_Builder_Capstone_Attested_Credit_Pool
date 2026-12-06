@@ -9,14 +9,14 @@ lines chhod dein. (v1 ka script git tag `v1.0-public` mein hai.)
 
 ```bash
 cd assignments/capstone-build
-npx tsx scripts/v2/e2e.ts --pool 2 > /tmp/e2e-pool2.log   # naya pool, takreeban 1 minute, ~0.02 SOL (actors pehle se funded)
-npx tsx scripts/v2/observer.ts <pool 2 ka address>        # table pehle se ek baar dekh lein
+npx tsx scripts/v2/e2e.ts --pool 3 > /tmp/e2e-pool3.log   # naya pool (1 aur 2 pehle chal chuke), takreeban 1 minute, ~0.02 SOL (actors pehle se funded)
+npx tsx scripts/v2/observer.ts <pool 3 ka address>        # table pehle se ek baar dekh lein
 clear
 ```
 
 - Pool 2 ka address e2e ki output ki pehli `pool ...` line mein hai. Camera pe e2e dobara chalana ho to
   naya pool id dein (3), warna pehle se chala hua log scroll karein.
-- Browser tabs pehle se khule hon: `docs/architecture-v2.png`, DEVNET-v2.md (GitHub pe), pool 2 ke
+- Browser tabs pehle se khule hon: `docs/architecture-v2.png`, DEVNET-v2.md (GitHub pe), pool 3 ke
   `draw_loan` tx ka explorer link (e2e output mein `relayer submits draw_loan` wali line).
 - Terminal: light theme, font 18 ya bara, full screen.
 - Recording ke baad: YouTube pe upload, captions **on**, deadline se kai ghante pehle (auto-captions
@@ -57,7 +57,7 @@ clear
 
 ## Scene 4: Demo, the flow (1:10 to 1:45)
 
-- **Screen:** Terminal, pool 2 ka e2e log (ya live run). Scroll karte hue rukein: deposits, `draw_loan`,
+- **Screen:** Terminal, pool 3 ka e2e log (ya live run). Scroll karte hue rukein: deposits, `draw_loan`,
   repay, withdraw, aur **`refused as expected: replay`** wali line.
 - **Note:** Replay refusal pe ruk kar bolein: double spend nahi ho sakta.
 - **English:**
@@ -81,9 +81,9 @@ clear
 ## Scene 6: Tests and security (2:20 to 2:40)
 
 - **Screen:** README, "Tests (v2)" table.
-- **Note:** Numbers bilkul yehi: 65 requirements, 63 program tests, 13 circuit tests.
+- **Note:** Numbers bilkul yehi: 66 requirements, 64 program tests, 13 circuit tests.
 - **English:**
-  > "I wrote the spec first: sixty-five requirements, then the tests, then the code. Sixty-three program
+  > "I wrote the spec first: sixty-six requirements, then the tests, then the code. Sixty-four program
   > tests and thirteen circuit tests pass, including garbage proofs, a draw proof replayed as a withdrawal,
   > another pool's tree and forged loan accounts."
 

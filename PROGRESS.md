@@ -422,3 +422,30 @@ mutasir na ho. Program mein paisa churane ka rasta nahi mila, lekin off-chain hi
 program hamare event jaisi bytes log kar sakta tha, to auditor aur browser dhoka kha sakte the. Fix: log mein
 invoke stack track karo, sirf woh 'Program data' line maano jo hamare program ne khud likhi. Aur page pool ka
 address relayer se le raha tha; ab user deta hai, aur relayer ki fee ki hadd user set karta hai."
+
+### 6 Dec 2026, step 8 decisions applied (REQ-155, erratum E2), upgrade, merge
+
+Decisions (6 Dec): `expected_shares` yes; `min_payout` and the note hash in ctxHash no (stay documented); spec
+erratum E2 approved (root_index u32, privacy linkages, REQ-174 event authenticity and root rebuild, flat interest
+model, REQ-169's +1 wire test is a heuristic).
+
+- SPECIFY: REQ-155 in SPEC-v2 (UC-04), error 6034 `SharesMoved`; 66 requirements in total.
+- TESTS FIRST: `req_155_expected_shares_must_match` failed on the old code (commit 1c40f2a). The test harness
+  only learned to pass the new argument (`ix_deposit_full`); no assertion of an existing test changed.
+- BUILD: one `require!` after `ZeroShares` (commit c245ff2). Full suite 64/64 passed (248 s), v1 111/111.
+- Clients pass the predicted shares: `scripts/v2/lib.ts`, `e2e.ts`, `web/v2/client.mjs`; the page shows "pool
+  changed" on 6034 and drops the pending note.
+- Devnet upgrade in place: tx `6bmtQW29...wTft2F7c`, slot 529,973,064, on-chain sha256 = local v3 build, 0.0033 SOL.
+  The plain `Upgrade` instruction was enough although the ELF grew by 552 bytes.
+- Devnet checks on the upgraded binary: refusals 9/9 on pool 1 and pool 2 (incl. 6034 for expected + 1), full
+  e2e on pool 2 green, audit ok. Details in DEVNET-v2.md.
+- web-check flaked with ECONNRESET in 2 of 3 runs: the browser-like client reused a keep-alive socket that Node's
+  server had closed during the ~5 s proof. Fix: `keepAliveTimeout` 65 s on the relayer server; 3 runs 14/14.
+- `programs/zk_probe` (the verify-early spike) removed before the merge; kept in commit 4f46177.
+
+**Class mein kaise samjhana hai (REQ-155):** "Deposit ke waqt page pool ki halat dekh kar shares ka hisaab
+lagata hai aur note usi number par commit hota hai. Agar beech mein kisi aur ka deposit ya repay aa jaye to
+program alag shares deta aur note leaf se match na karta, yani investor apna paisa nikal na pata. Ab client woh
+number `expected_shares` mein bhejta hai aur program kehta hai: mera hisaab tumhare se alag hai to kuch mat karo
+(6034). Paisa kabhi phansta nahi, bas dobara sign karna padta hai. Test pehle likha, fail dekha, phir ek line ka
+`require!` lagaya, phir devnet par upgrade aur dono cases simulate kiye."

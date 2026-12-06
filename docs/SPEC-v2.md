@@ -9,6 +9,7 @@ Status: APPROVED 3 Dec 2026 (Q1 to Q4 accepted, REQ-175 added, see section 9). v
 ## 0. Verified before design (2 Dec 2026)
 
 Each line was checked on this machine or on devnet, not recalled. Commands and output are in `NOTES.md`.
+The `zk_probe` spike program cited below was removed before the merge to main; it is kept in commit `4f46177` (`git show 4f46177:programs/zk_probe/tests/probe.rs`).
 
 | Question | Result | How checked |
 |---|---|---|

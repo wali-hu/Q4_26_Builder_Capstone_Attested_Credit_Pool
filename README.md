@@ -102,31 +102,32 @@ only):
 ## Devnet
 
 - Program: [`EXB4gXKedBYu7UKvYvifdq4K9fARbeZyALroQUdUftjJ`](https://explorer.solana.com/address/EXB4gXKedBYu7UKvYvifdq4K9fARbeZyALroQUdUftjJ?cluster=devnet)
-  (SBPF v3, on-chain binary checked byte for byte against the build)
-- Demo pool: [`8hbUL2CVLAc5yQD1cwaCoe5bQshDXRZz56VDb92vUXNL`](https://explorer.solana.com/address/8hbUL2CVLAc5yQD1cwaCoe5bQshDXRZz56VDb92vUXNL?cluster=devnet)
+  (SBPF v3, on-chain binary checked byte for byte against the build; upgraded on 6 Dec 2026 for REQ-155)
+- Demo pools: [`8hbUL2CVLAc5yQD1cwaCoe5bQshDXRZz56VDb92vUXNL`](https://explorer.solana.com/address/8hbUL2CVLAc5yQD1cwaCoe5bQshDXRZz56VDb92vUXNL?cluster=devnet) (3 Dec, first binary),
+  [`EBaYfh6hCCevyYJ38vp3Epgp8cDoJ2RR7nQ9y4vDWae6`](https://explorer.solana.com/address/EBaYfh6hCCevyYJ38vp3Epgp8cDoJ2RR7nQ9y4vDWae6?cluster=devnet) (6 Dec, upgraded binary)
 - Every transaction, compute units, proving times and the observer view: [DEVNET-v2.md](DEVNET-v2.md)
 
-| Measured on devnet | draw_loan | withdraw |
+| Measured on devnet, upgraded binary (6 Dec) | draw_loan | withdraw |
 |---|---|---|
-| Compute units (whole transaction) | 126,207 | 141,763 |
-| Transaction size (limit 1,232 bytes) | 1,072 | 1,062 |
+| Compute units (whole transaction, the draw includes creating the payout token account) | 150,225 | 146,261 |
+| Transaction size (limit 1,232 bytes) | 1,146 | 1,062 |
 
 ## Tests (v2)
 
 ```bash
 npm run v2:build:test                                          # SBPF v2 build for LiteSVM
-cargo test -p private-credit-pool --test spec -- --test-threads=2   # 63 tests
+cargo test -p private-credit-pool --test spec -- --test-threads=2   # 64 tests
 node --test --test-concurrency=1 zk/test/*.test.mjs            # 13 circuit + 4 event-authenticity tests
 ```
 
 | Suite | Result |
 |---|---|
-| program spec (REQ-101 to 154 and privacy claims REQ-170 to 175: 55 tests) + 8 adversarial | 63 passed |
+| program spec (REQ-101 to 155 and privacy claims REQ-170 to 175: 56 tests) + 8 adversarial | 64 passed |
 | circuits (REQ-160 to 169: witness tests, constraint counts, verifying keys) | 13 passed |
 | event authenticity (`zk/test/logs.test.mjs`, added after review) | 4 passed |
-| full flow on devnet (`scripts/v2/e2e.ts`) | all steps finalized, audit ok |
+| full flow on devnet (`scripts/v2/e2e.ts`), first binary and upgraded binary | all steps finalized, audit ok (both runs) |
 | browser bundle run in Node (`scripts/v2/web-check.ts`, local validator), incl. 6 relayer and client refusals | 14/14 |
-| refusals simulated against the deployed v3 binary (`scripts/v2/devnet-negative.ts`) | 7/7 |
+| refusals simulated against the deployed v3 binary (`scripts/v2/devnet-negative.ts`), incl. 2 for REQ-155 | 9/9 |
 
 The spec tests were written before the code, from [docs/SPEC-v2.md](docs/SPEC-v2.md), and never edited to make code
 pass. The adversarial tests add garbage proofs, a draw proof used as a withdraw proof, another pool's tree, forged
@@ -169,11 +170,10 @@ attestation (`scripts/v2/attest.ts`).
 5. **Interest is checked off-chain.** On-chain, a repay only has to cover the principal. The auditor flags a
    repaid loan whose amount is below principal + principal x rate (a flat rate per loan term, the demo's model)
    from the decrypted loan note.
-6. **Deposit shares are predicted.** The web page predicts a deposit's shares from the pool state just before
-   signing, and the note commits to that number. If another transaction changes the pool first, the program
-   computes different shares and the note does not match the leaf: the page detects it and says so, but the
-   deposit then needs the fund's help to recover. An `expected_shares` argument would close this (a program
-   change, not made yet).
+6. **A busy pool can refuse a deposit.** The note commits to the share count the page computed just before
+   signing, and the deposit carries that number (`expected_shares`, REQ-155, added after the review). If another
+   transaction changes the pool first, the program refuses with `SharesMoved` (6034) and nothing moves; the page
+   says the pool changed and the investor signs again. On a very busy pool this can repeat.
 7. **Carried over from v1.** Interest enters the pool value only at repay (fee sniping, v1 limitation 1), and an
    investor can withdraw before an expected write-off (v1 limitation 2).
 8. **Tree and root limits.** The note tree holds 2^20 notes, then deposits stop (`TreeFull`). A withdrawal must use
@@ -181,8 +181,8 @@ attestation (`scripts/v2/attest.ts`).
 9. **A payout to the vault itself is accepted.** It harms only the sender (test
    `adv_payout_to_the_vault_harms_only_the_sender`).
 10. **The exact devnet binary is not in the LiteSVM tests.** Devnet accepts only SBPF v3 for new programs, and
-   LiteSVM 0.10 cannot load the new v3 format, so the 63 tests run on the SBPF v2 build of the same source; the
-   devnet run and `scripts/v2/devnet-negative.ts` (7 simulated refusals) exercise the v3 binary.
+   LiteSVM 0.10 cannot load the new v3 format, so the 64 tests run on the SBPF v2 build of the same source; the
+   devnet runs and `scripts/v2/devnet-negative.ts` (9 simulated refusals) exercise the v3 binary.
 
 # v1: Attested Credit Pool (public)
 

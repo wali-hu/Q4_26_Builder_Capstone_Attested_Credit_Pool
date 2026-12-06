@@ -61,8 +61,8 @@ defend live. No number on a slide that is not in the repo, DEVNET.md or DEVNET-v
 ## 6. Why Solana
 
 - On-chain Groth16 verification with the alt_bn128 syscalls and Poseidon as a syscall: a full private draw
-  is one transaction of 1,072 bytes and 126,207 compute units; a withdraw 1,062 bytes and 141,763 CU
-  (measured on devnet).
+  is one transaction of 1,146 bytes and about 150,000 compute units (including creating the payout token
+  account); a withdraw 1,062 bytes and about 146,000 CU (measured on devnet).
 - The Ed25519 precompile lets the program check the attestor's signature in the same transaction, so an
   attestation cannot be used without the proof, or twice.
 - PDAs make "once" an address: one nullifier record per spent note, one attestation record per collateral
@@ -71,13 +71,13 @@ defend live. No number on a slide that is not in the repo, DEVNET.md or DEVNET-v
 
 ## 7. Security and tests
 
-- Spec first: 65 requirements (program, circuits, privacy claims), each with must-succeed / must-fail
+- Spec first: 66 requirements (program, circuits, privacy claims), each with must-succeed / must-fail
   cases, tests written before the code and never edited to pass.
-- **63 program tests** (55 spec incl. privacy claims, 8 adversarial) and **13 circuit tests**, all passing.
+- **64 program tests** (56 spec incl. privacy claims, 8 adversarial) and **13 circuit tests**, all passing.
   Adversarial: garbage proofs, a draw proof used as a withdraw proof, another pool's tree, forged loan
   accounts, share-math overflow, a foreign auditor grant.
-- The full flow ran on devnet against the deployed binary; the on-chain program matches the build byte for
-  byte.
+- The full flow ran on devnet against the deployed binary, and again after the REQ-155 upgrade; the
+  on-chain program matches the build byte for byte.
 - Independent review by a fresh reviewer who saw only the spec and the diff: [fill after step 8].
 
 ## 8. Known limitations (be first to say them)

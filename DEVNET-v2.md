@@ -1,7 +1,8 @@
 # v2 (private pool): devnet deployment and end-to-end run
 
-Everything here is on Solana **devnet** (3 Dec 2026). All 21 signatures below (deploy + run) were read back with
-`getSignatureStatuses`: all `finalized`, no error.
+Everything here is on Solana **devnet**. First deploy and run on 3 Dec 2026; the program was upgraded on 6 Dec 2026
+(REQ-155, see "Upgrade" below) and run again on a second pool. All 21 signatures of the first deploy and run, and
+the 12 of the upgrade and second run, were read back with `getSignatureStatuses`: all `finalized`, no error.
 
 ## Program
 
@@ -9,11 +10,24 @@ Everything here is on Solana **devnet** (3 Dec 2026). All 21 signatures below (d
 - ProgramData: [`8vZ16tuoo8pxokLg5CCM7sacf8GGWF9tFkDZdPjSpjWR`](https://explorer.solana.com/address/8vZ16tuoo8pxokLg5CCM7sacf8GGWF9tFkDZdPjSpjWR?cluster=devnet)
 - Upgrade authority: `C9bL9g4ktPxankL33SBP5viLFNgdDVSJMAM1G7dMb64y`, deployed in slot 529,105,040
 - Deploy transaction: [`aSPNMpCnm4qMzfupYCYNhyq1VEb3tpSjNWqBywARvudA7MAyrUDy4nYkhxbzJCHUXKnN1eGmVEjPvLNRscdDr88`](https://explorer.solana.com/tx/aSPNMpCnm4qMzfupYCYNhyq1VEb3tpSjNWqBywARvudA7MAyrUDy4nYkhxbzJCHUXKnN1eGmVEjPvLNRscdDr88?cluster=devnet)
-- Binary: **SBPF v3** (ELF e_flags 3), 373,040 bytes. sha256 of the on-chain program (`solana program dump`) equals
+- First binary (3 Dec): **SBPF v3** (ELF e_flags 3), 373,040 bytes. sha256 of the on-chain program (`solana program dump`) equals
   the local build: `98173232b795a79e7e5f0c0b6cfd88905b6431480c79eec6b726fbc0577d17a0`.
 - Cost: 0.963335775 SOL (0.961023475 rent of the program data account, the rest program account rent and
   the fees of the upload (355 writes of 1,000 bytes, plus the writes of a first
   attempt that the public RPC cut off with 429); the upload buffer's rent came back at deploy).
+
+### Upgrade, 6 Dec 2026 (REQ-155 `expected_shares`)
+
+After the independent review, `deposit` takes the shares the client predicted and refuses with 6034 `SharesMoved`
+if the pool would give other shares (SPEC-v2 REQ-155). The program was upgraded in place, same program id:
+
+- Upgrade transaction: [`6bmtQW...wTft2F7c`](https://explorer.solana.com/tx/6bmtQW29a23RW8QABmkdCDDi1RP6SubAT9gVc7XqDmK2PCcoXBLddkiuHh6SRRELWpeHGacPa39CeEVTwft2F7c?cluster=devnet), slot 529,973,064
+- Binary: SBPF v3, 373,592 bytes. sha256 of the on-chain program data equals the local `target/deploy-v3` build:
+  `697c9e9fa94f88ec53d97e5ab4380a148f6cadcb82ced551b898be72fee13c1c`.
+- The new ELF is 552 bytes larger, yet the plain loader `Upgrade` instruction was enough: no `ExtendProgram` was
+  needed, the program data account was sized to the new ELF by the upgrade itself. `deploy-loader.ts` simulates
+  `Upgrade` first and only falls back to `ExtendProgramChecked` / `ExtendProgram` + `Upgrade` if that fails.
+- Cost: 0.0033064 SOL (fees and the extra rent; the buffer's rent came back through the spill account).
 
 ### Why SBPF v3 and a custom deploy script
 
@@ -128,7 +142,7 @@ Limits of this run: with two deposits of different sizes and one withdraw, the a
 can guess from amounts). Privacy grows with the number of notes in the tree. The trusted setup is a demo
 (one contribution plus a beacon, see NOTES.md); a real pool needs a multi-party ceremony.
 
-## Refusals checked on the deployed v3 binary (`npx tsx scripts/v2/devnet-negative.ts --pool 1`)
+## Refusals checked on the deployed v3 binary (`npx tsx scripts/v2/devnet-negative.ts --pool <id>`)
 
 LiteSVM cannot load the v3 file, so the main draw refusals were also checked against the devnet program with
 `simulateTransaction` (nothing sent, no SOL spent). Each case uses a fresh, valid proof and changes one thing:
@@ -142,6 +156,38 @@ LiteSVM cannot load the v3 file, so the main draw refusals were also checked aga
 | no Ed25519 instruction before the draw | 6023 MissingEd25519 |
 | random bytes as the proof | 6017 InvalidProof |
 | attestation commitment already used by loan sme-1 | AccountAlreadyInUse |
+| deposit of 1 USDC with the right `expected_shares` (965,250) | ok (upgraded binary) |
+| same deposit with `expected_shares` + 1 | 6034 SharesMoved (upgraded binary) |
+
+On the upgraded binary all 9 cases pass on pool 1 and on pool 2 (valid draw 129,207 and 135,207 CU).
+
+## Second run on the upgraded binary (`npx tsx scripts/v2/e2e.ts --pool 2`, 6 Dec 2026)
+
+Same 17 steps as above on a new pool and a new test mint. Every step ok, the replayed withdraw was refused with
+`AccountAlreadyInUse`, and the auditor's report was `ok: true` with the same single flag (`note_posted=false` for the
+second loan, on purpose). Final state equals the first run: idle 1,039.6 USDC, outstanding 100, shares 1,100.
+
+- Pool [`EBaYfh6hCCevyYJ38vp3Epgp8cDoJ2RR7nQ9y4vDWae6`](https://explorer.solana.com/address/EBaYfh6hCCevyYJ38vp3Epgp8cDoJ2RR7nQ9y4vDWae6?cluster=devnet), mint `GHbWYtHcxh6q2DYM6L8kvHC9b8h6txWknPSRJfxgPsc8`, vault `HFq5YtLy8f8qS75RUJu7qUTDVpZ8RPNstBDNwfWmZRTj`
+- Deposit: [`4wzcXe...`](https://explorer.solana.com/tx/4wzcXeX7CbqHXj2YpwEkehWhNayuqFa7QDm7eJkbVALH6NXUNcC85ASwnUgQN6p13ajZJEmozgowrWDDbUWk8YX?cluster=devnet) (now carries `expected_shares`)
+- Draw: [`4upDby...`](https://explorer.solana.com/tx/4upDbyYjdECHZ9cPgMZZpoC3GLeQXJiQYhHMnSBwaGPNEdwrfug6mjFZyz52nZZzkkPiqdCrNNJNRXHgWUUQpA4i?cluster=devnet)
+- Withdraw: [`46sBYC...`](https://explorer.solana.com/tx/46sBYCzAm7tExVGyAnJeUcMH7BacowdMytdMRa6MU1FAPXY7sU5XDWukDD6suQjpo4WxKciUT8g9EYzDCjT5jpBQ?cluster=devnet)
+- Audit #0: [`2xTXvm...`](https://explorer.solana.com/tx/2xTXvmdCkBHVaN9pe1T41sB6BQjTeYoZtboHnqH4Xn8EHUiGdiw1vTtZfVKMXbwVDMiiERY6n1dhuokMfoycHjc9?cluster=devnet) (report sha256 `669504de...8478eb`)
+
+Measured (`getTransaction`, compute units of the whole transaction):
+
+| | deposit | draw_loan | withdraw |
+|---|---|---|---|
+| Size | 596 B (8 more bytes: `expected_shares`) | 1,146 B | 1,062 B |
+| Compute units | 41,298 and 41,474 | 150,225 and 154,725 | 146,261 |
+| Of that, our program | 41,298 | 135,057 (first draw) | |
+
+The draw transaction now also creates the payout token account (idempotent ATA instruction, 15,018 CU), which the
+relayer added after the review. Our program's own share went up by about 9,000 CU against the 3 Dec run for both
+deposit and draw, although the draw code did not change; simulated draws on the same binary also differ between
+pools (129,207 on pool 1, 135,207 on pool 2). The cause is not measured yet; all values stay far below the
+limits we set (400,000 CU requested for a draw).
+
+Wallet cost of the second run: 0.003764475 SOL (the actors still had SOL from the first run).
 
 ## Reproduce
 
