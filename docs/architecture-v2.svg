@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1850" height="1117" style="background:#fff;font-family:Helvetica,Arial,sans-serif">
+<defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<text x="40" y="58.0" font-size="30" font-weight="bold" fill="#1e1e1e" xml:space="preserve">Private Credit Pool (v2): architecture</text>
+<text x="40" y="89.0" font-size="15" font-weight="normal" fill="#495057" xml:space="preserve">Solana devnet · Anchor 1.1.2 · program EXB4gXKedBYu7UKvYvifdq4K9fARbeZyALroQUdUftjJ · solid = on-chain transaction, dashed = off-chain message</text>
+<text x="280" y="136.0" font-size="16" font-weight="bold" fill="#495057" xml:space="preserve">Actors</text>
+<text x="800" y="136.0" font-size="16" font-weight="bold" fill="#495057" xml:space="preserve">On-chain program</text>
+<text x="1310" y="136.0" font-size="16" font-weight="bold" fill="#495057" xml:space="preserve">Accounts (PDAs) it creates and checks</text>
+<rect x="280" y="160" width="270" height="84" rx="10" fill="#e7f5ff" stroke="#1971c2" stroke-width="2"/>
+<text x="294" y="187.0" font-size="17" font-weight="bold" fill="#1971c2" xml:space="preserve">Fund admin</text>
+<text x="294" y="208.95" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">wallet</text>
+<line x1="550" y1="216" x2="800" y2="216" stroke="#1971c2" stroke-width="2" marker-end="url(#h)"/>
+<text x="564" y="188.0" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">create_pool · set_kyc_root</text>
+<text x="564" y="205.5" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">set_attestor · grant_auditor</text>
+<rect x="280" y="280" width="270" height="84" rx="10" fill="#e7f5ff" stroke="#1971c2" stroke-width="2"/>
+<text x="294" y="307.0" font-size="17" font-weight="bold" fill="#1971c2" xml:space="preserve">Investor (browser)</text>
+<text x="294" y="328.95" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">wallet + note secrets</text>
+<line x1="550" y1="336" x2="800" y2="336" stroke="#1971c2" stroke-width="2" marker-end="url(#h)"/>
+<text x="564" y="326.0" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">deposit</text>
+<rect x="280" y="400" width="270" height="84" rx="10" fill="#e7f5ff" stroke="#1971c2" stroke-width="2"/>
+<text x="294" y="427.0" font-size="17" font-weight="bold" fill="#1971c2" xml:space="preserve">Fund relayer</text>
+<text x="294" y="448.95" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">wallet, signs for others</text>
+<line x1="550" y1="456" x2="800" y2="456" stroke="#1971c2" stroke-width="2" marker-end="url(#h)"/>
+<text x="564" y="428.0" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">draw_loan · post_loan_note</text>
+<text x="564" y="445.5" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">withdraw (fee)</text>
+<rect x="280" y="520" width="270" height="84" rx="10" fill="#e7f5ff" stroke="#1971c2" stroke-width="2"/>
+<text x="294" y="547.0" font-size="17" font-weight="bold" fill="#1971c2" xml:space="preserve">Borrower SME (browser)</text>
+<text x="294" y="568.95" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">KYC secret k, no wallet</text>
+<line x1="550" y1="576" x2="800" y2="576" stroke="#1971c2" stroke-width="2" marker-end="url(#h)"/>
+<text x="564" y="548.0" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">repay_loan from the</text>
+<text x="564" y="565.5" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">fresh payout address</text>
+<rect x="280" y="640" width="270" height="84" rx="10" fill="#e7f5ff" stroke="#1971c2" stroke-width="2"/>
+<text x="294" y="667.0" font-size="17" font-weight="bold" fill="#1971c2" xml:space="preserve">Attestor (custodian)</text>
+<text x="294" y="688.95" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">Ed25519 key, no transaction</text>
+<rect x="280" y="760" width="270" height="84" rx="10" fill="#e7f5ff" stroke="#1971c2" stroke-width="2"/>
+<text x="294" y="787.0" font-size="17" font-weight="bold" fill="#1971c2" xml:space="preserve">Auditor</text>
+<text x="294" y="808.95" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">wallet + x25519 key</text>
+<line x1="550" y1="816" x2="800" y2="816" stroke="#1971c2" stroke-width="2" marker-end="url(#h)"/>
+<text x="564" y="806.0" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">record_audit</text>
+<line x1="320" y1="364" x2="320" y2="400" stroke="#1971c2" stroke-width="2" marker-end="url(#h)" stroke-dasharray="6 5"/>
+<text x="60" y="380.0" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">withdraw proof,</text>
+<text x="60" y="397.5" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">fresh recipient</text>
+<line x1="320" y1="520" x2="320" y2="484" stroke="#1971c2" stroke-width="2" marker-end="url(#h)" stroke-dasharray="6 5"/>
+<text x="60" y="500.0" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">draw proof +</text>
+<text x="60" y="517.5" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">signed attestation</text>
+<line x1="320" y1="640" x2="320" y2="604" stroke="#1971c2" stroke-width="2" marker-end="url(#h)" stroke-dasharray="6 5"/>
+<text x="60" y="620.0" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">signs H(collateral,</text>
+<text x="60" y="637.5" font-size="14" font-weight="normal" fill="#1971c2" xml:space="preserve">borrowerId, salt)</text>
+<rect x="40" y="160" width="200" height="84" rx="10" fill="#f8f9fa" stroke="#495057" stroke-width="2"/>
+<text x="54" y="185.0" font-size="15" font-weight="bold" fill="#495057" xml:space="preserve">KYC list (off-chain)</text>
+<text x="54" y="205.25" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">admin's Poseidon tree</text>
+<text x="54" y="221.5" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">of H(k); root on-chain</text>
+<line x1="240" y1="202" x2="280" y2="202" stroke="#495057" stroke-width="2" marker-end="url(#h)" stroke-dasharray="6 5"/>
+<rect x="800" y="150" width="440" height="690" rx="10" fill="#f3f0ff" stroke="#6741d9" stroke-width="2"/>
+<text x="814" y="180.0" font-size="20" font-weight="bold" fill="#6741d9" xml:space="preserve">private_credit_pool</text>
+<text x="814" y="203.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">11 instructions</text>
+<text x="814" y="220.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve"></text>
+<text x="814" y="238.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">Setup: create_pool, set_kyc_root, set_attestor</text>
+<text x="814" y="255.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">Money in: deposit (shares and note commitment</text>
+<text x="814" y="273.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">  computed on-chain, leaf added to the tree)</text>
+<text x="814" y="290.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">Loans: draw_loan, post_loan_note,</text>
+<text x="814" y="308.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">  repay_loan, write_off_loan (after due date)</text>
+<text x="814" y="325.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">Audit: grant_auditor, record_audit</text>
+<text x="814" y="343.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">Money out: withdraw (nullifier + change note)</text>
+<text x="814" y="360.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve"></text>
+<text x="814" y="378.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">draw_loan pays only if:</text>
+<text x="814" y="395.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">  previous ix is Ed25519, fixed layout,</text>
+<text x="814" y="413.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">    signer = pool attestor, message names this</text>
+<text x="814" y="430.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">    pool + commitment, not too old, unused</text>
+<text x="814" y="448.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">  Groth16: borrower is in the KYC tree and</text>
+<text x="814" y="465.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">    amount x 10000 &lt;= collateral x max LTV</text>
+<text x="814" y="483.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">  proof bound to pool + payout account (ctxHash)</text>
+<text x="814" y="500.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve"></text>
+<text x="814" y="518.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">withdraw pays only if:</text>
+<text x="814" y="535.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">  root is one of the last 30, nullifier unused</text>
+<text x="814" y="553.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">  Groth16: owns a note with &gt;= w shares</text>
+<text x="814" y="570.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">  payout = w x V / S, relayer fee &lt;= payout</text>
+<text x="814" y="588.0" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve"></text>
+<text x="814" y="605.5" font-size="14" font-weight="normal" fill="#495057" xml:space="preserve">V = idle + outstanding, share value = V / S</text>
+<rect x="1320" y="150" width="490" height="70" rx="10" fill="#ebfbee" stroke="#2f9e44" stroke-width="2"/>
+<text x="1334" y="175.0" font-size="15" font-weight="bold" fill="#2f9e44" xml:space="preserve">PrivatePool  ·  ["ppool", admin, pool_id]</text>
+<text x="1334" y="195.25" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">totals, KYC root, attestor, viewing key</text>
+<line x1="1240" y1="185.0" x2="1320" y2="185.0" stroke="#2f9e44" stroke-width="2" marker-end="url(#h)"/>
+<rect x="1320" y="236" width="490" height="70" rx="10" fill="#ebfbee" stroke="#2f9e44" stroke-width="2"/>
+<text x="1334" y="261.0" font-size="15" font-weight="bold" fill="#2f9e44" xml:space="preserve">NoteTree  ·  ["tree", pool]</text>
+<text x="1334" y="281.25" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">depth 20, last 30 roots</text>
+<line x1="1240" y1="271.0" x2="1320" y2="271.0" stroke="#2f9e44" stroke-width="2" marker-end="url(#h)"/>
+<rect x="1320" y="322" width="490" height="70" rx="10" fill="#ebfbee" stroke="#2f9e44" stroke-width="2"/>
+<text x="1334" y="347.0" font-size="15" font-weight="bold" fill="#2f9e44" xml:space="preserve">Vault  ·  ATA(pool, USDC)</text>
+<text x="1334" y="367.25" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">only the pool PDA signs USDC out</text>
+<line x1="1240" y1="357.0" x2="1320" y2="357.0" stroke="#2f9e44" stroke-width="2" marker-end="url(#h)"/>
+<rect x="1320" y="408" width="490" height="70" rx="10" fill="#ebfbee" stroke="#2f9e44" stroke-width="2"/>
+<text x="1334" y="433.0" font-size="15" font-weight="bold" fill="#2f9e44" xml:space="preserve">LoanRecord  ·  ["loan", pool, loan_commitment]</text>
+<text x="1334" y="453.25" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">principal, due date, status, note posted</text>
+<line x1="1240" y1="443.0" x2="1320" y2="443.0" stroke="#2f9e44" stroke-width="2" marker-end="url(#h)"/>
+<rect x="1320" y="494" width="490" height="70" rx="10" fill="#ebfbee" stroke="#2f9e44" stroke-width="2"/>
+<text x="1334" y="519.0" font-size="15" font-weight="bold" fill="#2f9e44" xml:space="preserve">AttestationRecord  ·  ["att", pool, att_commitment]</text>
+<text x="1334" y="539.25" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">each attestation is used once</text>
+<line x1="1240" y1="529.0" x2="1320" y2="529.0" stroke="#2f9e44" stroke-width="2" marker-end="url(#h)"/>
+<rect x="1320" y="580" width="490" height="70" rx="10" fill="#ebfbee" stroke="#2f9e44" stroke-width="2"/>
+<text x="1334" y="605.0" font-size="15" font-weight="bold" fill="#2f9e44" xml:space="preserve">NullifierRecord  ·  ["nullifier", pool, H(n)]</text>
+<text x="1334" y="625.25" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">each note is spent once</text>
+<line x1="1240" y1="615.0" x2="1320" y2="615.0" stroke="#2f9e44" stroke-width="2" marker-end="url(#h)"/>
+<rect x="1320" y="666" width="490" height="70" rx="10" fill="#ebfbee" stroke="#2f9e44" stroke-width="2"/>
+<text x="1334" y="691.0" font-size="15" font-weight="bold" fill="#2f9e44" xml:space="preserve">AuditorGrant  ·  ["grant", pool, auditor]</text>
+<text x="1334" y="711.25" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">viewing key encrypted to the auditor</text>
+<line x1="1240" y1="701.0" x2="1320" y2="701.0" stroke="#2f9e44" stroke-width="2" marker-end="url(#h)"/>
+<rect x="1320" y="752" width="490" height="70" rx="10" fill="#ebfbee" stroke="#2f9e44" stroke-width="2"/>
+<text x="1334" y="777.0" font-size="15" font-weight="bold" fill="#2f9e44" xml:space="preserve">AuditRecord  ·  ["audit", pool, n]</text>
+<text x="1334" y="797.25" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">report hash + snapshot of the totals</text>
+<line x1="1240" y1="787.0" x2="1320" y2="787.0" stroke="#2f9e44" stroke-width="2" marker-end="url(#h)"/>
+<rect x="560" y="920" width="300" height="96" rx="10" fill="#e3fafc" stroke="#0c8599" stroke-width="2"/>
+<text x="574" y="946.0" font-size="16" font-weight="bold" fill="#0c8599" xml:space="preserve">Ed25519 precompile</text>
+<text x="574" y="966.6" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">read via the instructions</text>
+<text x="574" y="982.85" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">sysvar (same transaction)</text>
+<rect x="880" y="920" width="300" height="96" rx="10" fill="#e3fafc" stroke="#0c8599" stroke-width="2"/>
+<text x="894" y="946.0" font-size="16" font-weight="bold" fill="#0c8599" xml:space="preserve">alt_bn128 + Poseidon syscalls</text>
+<text x="894" y="966.6" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">Groth16 pairing check,</text>
+<text x="894" y="982.85" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">note tree hashes</text>
+<rect x="1200" y="920" width="300" height="96" rx="10" fill="#fff4e6" stroke="#e8590c" stroke-width="2"/>
+<text x="1214" y="946.0" font-size="16" font-weight="bold" fill="#e8590c" xml:space="preserve">SPL Token program (CPI)</text>
+<text x="1214" y="966.6" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">transfer_checked;</text>
+<text x="1214" y="982.85" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">pool PDA signs with its seeds</text>
+<line x1="830" y1="840" x2="760" y2="920" stroke="#0c8599" stroke-width="2" marker-end="url(#h)"/>
+<line x1="1020" y1="840" x2="1020" y2="920" stroke="#0c8599" stroke-width="2" marker-end="url(#h)"/>
+<line x1="1210" y1="840" x2="1300" y2="920" stroke="#e8590c" stroke-width="2" marker-end="url(#h)"/>
+<text x="40" y="916.0" font-size="16" font-weight="bold" fill="#495057" xml:space="preserve">What anyone can see</text>
+<text x="40" y="941.0" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">deposits (wallet, amount) · pool totals</text>
+<text x="40" y="957.25" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">loan amount + due date · repaid or not</text>
+<text x="40" y="973.5" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">withdraw shares + payout · relayer signs</text>
+<text x="40" y="1016.0" font-size="16" font-weight="bold" fill="#495057" xml:space="preserve">What stays private</text>
+<text x="40" y="1041.0" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">which business borrowed · collateral, LTV, rate</text>
+<text x="40" y="1057.25" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">which deposit a withdraw spends</text>
+<text x="40" y="1073.5" font-size="13" font-weight="normal" fill="#495057" xml:space="preserve">(auditor with the viewing key sees all)</text>
+</svg>

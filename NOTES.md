@@ -51,3 +51,110 @@ live cluster go here, each with how it was checked.
   sequence.
 - Coverage is still probabilistic: default seed + 13 of 14 other seeds pass at 400 steps; seed 12345 never reaches
   a write-off (a defaulting loan is repaid by the random half before a 91-day warp comes). No rule broke on any seed.
+
+## 2 to 3 Dec 2026 (v2 private pool: verified before the spec)
+
+Spike program `programs/zk_probe` (never deployed) + `zk/probe/probe.circom` (6 public inputs). Test:
+`cargo test -p zk-probe --test probe -- --nocapture --test-threads=1` (4 passed). Removed before the merge; kept in commit `4f46177`.
+
+- **groth16-solana 0.3.1** builds inside an Anchor 1.1.2 program. On-chain it calls the alt_bn128 syscalls through
+  `pinocchio 0.10`; off-chain it uses `solana-bn254 3` (crate `Cargo.toml`). `Groth16Verifier::verify()` refuses a
+  public input >= the BN254 scalar modulus; `verify_unchecked()` does not (`src/groth16.rs` 250 to 262).
+  Proof A must be negated by the client (the pairing check is `e(-A,B) e(L,gamma) e(C,delta) e(alpha,beta) = 1`).
+  G2 bytes are `x.c1 || x.c0 || y.c1 || y.c0`, big-endian (`src/vk/circom.rs`).
+- **Measured in LiteSVM:** one verify with 6 public inputs = 101,269 CU for the whole tx. The crate's README claims
+  91,448 (4 inputs) and 108,762 (8 inputs) measured with mollusk, so the number fits.
+- **Devnet features** (`solana feature status -u devnet --display-all`): alt_bn128 syscalls epoch 546, alt_bn128
+  compression 716, SIMD-0129 error codes 714, Poseidon syscall 719, SIMD-0222 bn128 mul fix 920, Ed25519 precompile
+  253, SIMD-0152 strict Ed25519 791.
+- **LiteSVM 0.10.0:** `LiteSVM::new()` uses `FeatureSet::all_enabled()`, so alt_bn128 and Poseidon work. The
+  Ed25519 precompile is loaded only with the cargo feature `precompiles` (not default). With it, a bad signature
+  fails the tx at the precompile instruction: `InstructionError(0, Custom(2))`.
+- **Poseidon parity:** `solana-poseidon` off-chain uses `Poseidon::new_circom`; on-chain `sol_poseidon`
+  (`Bn254X5`, big-endian) gives `H(1,2) = 0x115cc0f5e7d690413df64c6b9662e9cf2a3617f2743245519e19607a4417189a`,
+  same as circomlibjs 0.1.7, and the same Merkle roots after 3 inserts. `PoseidonHash::to_bytes` is deprecated in
+  3.1.14 (from 4.0 the `agave-unstable-api` feature is required).
+- **Stack limit surprise:** an Anchor `Account<Tree>` holding 2.2 KB of arrays does not build: "Stack offset of 4560
+  exceeded max offset of 4096" in `Account::try_from`. Fix: `#[account(zero_copy)]` + `AccountLoader`. Anchor 1.1.2
+  zero-copy needs `bytemuck` as a direct dependency (`derive`, `min_const_generics`), else "could not find bytemuck".
+- **Merkle insert:** depth 20, 30-root ring, zero-copy: 24,465 CU per insert (20 Poseidon syscalls). Init with 20
+  zero hashes + create account: 27,206 CU.
+- **Ed25519 introspection** (instructions sysvar, check the instruction right before): 1,877 CU for the whole tx.
+  Anchor 1.1.2 does not re-export `load_instruction_at_checked`; use `solana-instructions-sysvar = "=3.0.1"`.
+- **Tx size:** a legacy draw (compute budget + Ed25519 with 80-byte message + draw with 256-byte proof, 10 accounts)
+  is 1,040 bytes; adding a 190-byte encrypted note makes it 1,234, 2 bytes over 1,232.
+- **Powers of Tau:** the Hermez files linked in the snarkjs 0.7.6 README no longer download (Google bucket and
+  `hermez.s3` return AccessDenied XML; a 263 to 395 byte "ptau" is an error page, so always hash before use).
+  Used PSE Perpetual Powers of Tau `ppot_0080_14.ptau` (contribution 0080 + Ethereum randao beacon), sha256
+  `3ca1149e...83db`. `snarkjs powersoftau verify` on it did not finish in 15 min here and was
+  stopped (it competes with builds for the ~2 GB RAM). Phase-2 `groth16 setup` with it took 2 s for a
+  247-constraint circuit.
+- **ptau lineage (3 Dec):** PSE publishes Blake2b hashes only for the raw `challenge` / `response` files, not for the
+  prepared `ppot_0080_NN.ptau` files (searched README, `pot28_0080/index.html`, `0080_carter_response/README.md`).
+  The S3 ETag is `cdebbf9f...-3` (multipart, so not an MD5); `Content-Length` 18,967,698 = local size.
+  Cheap check instead: `node zk/scripts/ptau-lineage.mjs zk/ptau/ppot_0080_14.ptau` reads the contribution section
+  (62 records) with snarkjs' own reader. Record #60 `nextChallenge` = `d9ec6fad...d0afa2e8` (published challenge
+  0080), #61 `carter-feldman` `responseHash` = `28af03a3...8d04edb1` (published response 0080), its `nextChallenge`
+  = `4bf672f3...d3954174` (published new_challenge), #62 is a beacon (type 1) with hash `af941599...feeded` (the
+  announced randao_reveal of slot 7,325,000) and iterationsExp 31 (README: 31 iterations). Limit: these records
+  are what the file claims; only the full verify checks that the points match them.
+- snarkjs 0.7.6 `package.json` "exports" blocks `snarkjs/src/...` imports; a relative path into node_modules works.
+- **npm on this WSL:** one `npm install` failed with `ERR_SSL_CIPHER_OPERATION_FAILED` and one cargo download with
+  "Could not resolve host"; both worked on retry (network flakes, not config).
+
+## 3 Dec 2026 (v2 circuits and demo trusted setup)
+
+- circom 2.2.3 default build (no `--O2`): draw = 3,474 non-linear + 3,735 linear constraints, 6 public, 25 private
+  inputs, 7,222 wires; withdraw = 6,282 + 6,802, 5 public, 45 private, 13,108 wires. Both fit ptau 2^14 (16,384).
+- Phase 2 (`node zk/scripts/setup.mjs <c>`): `zKey.newZKey` from ppot_0080_14, one contribution with 64 bytes of
+  `crypto.randomBytes` (not stored), then `zKey.beacon` with `sha256("ACPV2 beacon <c> 2026-12-03")`, 2^10
+  iterations. `zKey.verifyFromR1cs` returned true for both final zkeys.
+  - draw: contribution hash `f2c44f65...f06ec19d`, beacon hash `2f2e93b9...fc66b188`, zkey sha256 `7be001d3...5234f127`.
+  - withdraw: contribution `5342979d...a6a1419a`, beacon `768366b3...5290f90a`, zkey sha256 `a24fa905...76463585`.
+  - Intermediate zkeys are deleted by the script; only `zk/keys/<c>_final.zkey`, `<c>.wasm`, `<c>_vk.json` are kept.
+- Program zero values `src/zeros.rs` (from `zk/scripts/zeros.mjs`) are byte-equal to the probe fixture's zeros,
+  which the probe had already matched against the on-chain Poseidon syscall.
+- Harness fix (stricter, not weaker): `fails()` in `zk/test/helpers.mjs` counted a missing `.wasm` (ENOENT) as "the
+  circuit rejected the input", so 3 circuit tests passed before any circuit existed. It now rethrows I/O errors.
+
+## 3 Dec 2026 (devnet deploy: SBPF versions)
+
+- Devnet runs Agave **4.5.0-rc.1** (`getVersion`); local solana-cli is 3.0.13.
+- Feature accounts read on devnet (ids from `agave-feature-set` 4.5.0-rc.1 source):
+  - `disable_sbpf_v0_v1_v2_deployment` (SIMD-0500) `B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g`: active since
+    slot 528,768,000. New deploys of SBPF v0, v1 and v2 are refused; programs already deployed keep running
+    (v1 `GUJq...` was deployed at slot 528,579,256, before it).
+  - `enable_sbpf_v3_deployment_and_execution` `5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC`: active since slot
+    461,808,000.
+- The loader log for a v0 and for a v2 build was the same: "Detected sbpf_version required by the executable which
+  are not enabled". So devnet takes only SBPF v3 now.
+- `cargo build-sbf --tools-version v1.54 --arch v3` builds e_flags 3 (373,040 bytes; the v2 build is 402,120, v0
+  434,872).
+- The v3 feature was re-keyed: in `agave-feature-set` 3.1.14 (used by solana-cli 3.0.x and LiteSVM 0.10) it is
+  `BUwGLeF3Lxyfv1J1wY8biFHBB2hrk2QhbNftQf3VV3cC`, on devnet 4.5 it is `5cC3...`. Effects seen:
+  - `solana program deploy` (3.0.13) refuses the v3 file ("sbpf_version ... not enabled"; with
+    `--skip-feature-verify`: "Failed to parse ELF file: invalid file header"), before uploading anything.
+  - LiteSVM 0.10 (`solana-sbpf` 0.13.1) refuses to load it: `add_program` -> `InvalidAccountData`.
+  - Workaround for deploy: `scripts/v2/deploy-loader.ts` sends the loader-v3 instructions itself, so only the cluster
+    checks the ELF. The public devnet RPC answers 429 on bursts; the script writes in batches of 8 and resumes
+    (`BUFFER=<pubkey>`), writing only chunks that differ.
+  - Tests: the LiteSVM suite runs on the SBPF v2 build of the same source (`target/deploy`); the v3 build for devnet
+    goes to `target/deploy-v3`. The devnet e2e run is what exercises the v3 binary.
+- Devnet rent (`solana -u d rent`): 373,085 bytes (program data: 45 + ELF) = 0.961023475 SOL, 373,077 bytes
+  (buffer: 37 + ELF) = 0.961002875 SOL, i.e. about 2,575 lamports per byte. The buffer's
+  lamports go back to the payer at DeployWithMaxDataLen, so the deploy costs about 0.96 SOL plus fees.
+
+## 6 Dec 2026 (devnet upgrade, compute units, relayer keep-alive)
+
+- Loader-v3 `Upgrade` (tag 3) to a 552-byte larger ELF succeeded on devnet without `ExtendProgram`: tx
+  `6bmtQW29a23RW8QABmkdCDDi1RP6SubAT9gVc7XqDmK2PCcoXBLddkiuHh6SRRELWpeHGacPa39CeEVTwft2F7c`, slot 529,973,064.
+  Afterwards the program data held the new 373,592-byte ELF and its sha256 equals the local build
+  (`697c9e9f...ee13c1c`). Cost 0.0033064 SOL. Seen on devnet (Agave 4.5.0-rc.1) only; not checked elsewhere.
+- Measured CU on devnet (`getTransaction`), upgraded binary, pool 2: deposit 41,298 (whole tx = our program);
+  draw 150,225 whole tx, of which our program 135,057 and the idempotent ATA instruction 15,018. On 3 Dec the
+  first binary used 32,290 (deposit) and 126,207 (whole draw tx, without the ATA instruction). The draw code did
+  not change between the two binaries; the cause of the difference is NOT established.
+- Simulated valid draw on the same binary: 129,207 CU (pool 1) and 135,207 CU (pool 2).
+- Node `http` server: default `keepAliveTimeout` is 5 s. A client that reuses a keep-alive socket after a longer
+  pause (here a ~5 s Groth16 proof between `/info` and `/withdraw`) can hit ECONNRESET. Seen in 2 of 3 web-check
+  runs; with `keepAliveTimeout = 65_000` and `headersTimeout = 66_000`, 3 of 3 runs passed.

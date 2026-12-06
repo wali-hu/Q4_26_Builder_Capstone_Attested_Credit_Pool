@@ -314,3 +314,138 @@ draw fail with MathOverflow. Spec only refuses `<= 0`. Option for later: an uppe
   demo). Commit 6c4a9c6. Architecture diagram docs/architecture.excalidraw + png + generator with a
   no-crossing check. Commit 2ec664f. DECK.md (10 slides). Commit c007c8d. VIDEO_SCRIPT.md. Commit c6ff0e6.
 - Devnet demo pools: 1 (scripted), 2 (commands + web check). Pool 3 is reserved for the video recording.
+
+---
+
+# v2: Private Credit Pool (branch `v2-privacy`)
+
+Deadline unchanged (12 Dec 23:59 UTC). Hard checkpoint Thu 10 Dec 12:00 UTC: private flow green end to end on devnet,
+else stop adding. v1 frozen at tag `v1.0-public`.
+
+| Step | Status |
+|---|---|
+| 1. Tag v1, branch, LOI, verify early, SPEC-v2 | done, approved 3 Dec (REQ-175 added, erratum E1 approved 3 Dec) |
+| 2. Failing tests (program + circuits) | done: 55 program + 13 circuit tests, all failing (3 Dec) |
+| 3. Circuits + trusted setup + VKs in Rust | done: 13/13 circuit tests (3 Dec) |
+| 4. Program, adversarial tests, CU | done: 55/55 spec + 8/8 adversarial; draw tx 135,678 CU / 1,072 B, withdraw 155,724 CU / 1,144 B |
+| 5. Relayer, viewing key, auditor script | done: full flow green on a local validator |
+| 6. Browser prover | bundle verified in Node (8/8); real-browser run pending (Chromium needs libnss3) |
+| 7. Devnet + DEVNET-v2.md + observer view | done 3 Dec: SBPF v3 program EXB4g...UftjJ, full private flow green on devnet (17 steps, all finalized), observer view |
+| 8. Fresh review, fix, merge to main | review done 3 Dec; off-chain findings fixed and verified; program-level findings wait for your decision; merge after |
+| 9. README, diagram, DECK, VIDEO_SCRIPT | done 3 Dec (README v2 + v1, architecture-v2, deck, script); browser run still needs libnss3 |
+
+### 2 to 3 Dec 2026
+- Tagged main as `v1.0-public` (pushed), created `v2-privacy` (pushed).
+- Verify-early spike `programs/zk_probe` + `zk/probe/`: 4 LiteSVM tests pass. Numbers in SPEC-v2 section 0 and NOTES.
+- Pinned snarkjs 0.7.6, circomlib 2.0.5, circomlibjs 0.1.7. ptau: PSE ppot_0080_14 (Hermez links are dead).
+- Wrote docs/SPEC-v2.md: 64 requirements (REQ-101 to 154 program and rules, 160 to 169 circuits, 170 to 174 privacy).
+
+**Class mein kaise samjhana hai (step 1):** "v1 mein har loan par borrower ka wallet aur collateral public tha. v2
+mein borrower ek ZK proof banata hai: main KYC list mein hoon, aur mera loan collateral ke 60% se kam hai. Collateral
+ki value attestor sign karta hai, lekin value nahi, uska Poseidon commitment. Program same transaction mein Ed25519
+signature aur Groth16 proof dono check karta hai. Paisa ek fresh address par jata hai, transaction fund ka relayer
+bhejta hai, is liye chain par SME ka naam ya wallet kahin nahi aata."
+
+### 3 Dec 2026
+- Failing run: `cargo test -p private-credit-pool --test spec` = 0 passed, 55 failed (every handler `todo!()`);
+  `node --test zk/test/*.test.mjs` = 0 passed, 13 failed (no circuit yet). Committed and pushed.
+- Erratum E1 in SPEC-v2 section 9: REQ-150 must count interest, not the whole repaid amount.
+- Circuits `zk/circuits/draw.circom`, `withdraw.circom`, shared `lib.circom` (MerkleRoot, RangeCheck). Demo phase-2
+  setup with `zk/scripts/setup.mjs`, VKs written to `src/vk/*.rs`. Hashes in NOTES.md.
+
+**Class mein kaise samjhana hai (step 3):** "Draw circuit chaar cheezen prove karta hai: (1) `H(k)` KYC tree ka leaf hai,
+(2) attestor ne jis commitment par sign kiya woh `H(collateral, borrowerId, salt)` hai, (3) `loan*10000 <=
+collateral*maxLtv`, (4) loan commitment sahi bana hai. Range checks pehle lagte hain (64 aur 16 bit) taake
+multiplication field modulus `r` ke paar wrap na ho; warna ek bohat bara collateral chhota number ban kar LTV pass
+kar sakta tha. Har Merkle index bit par `b*(b-1)=0` lagta hai: bit 2 dene se prover left/right ko mix kar sakta tha."
+- Program handlers done: 55/55 spec tests. Two fixes on the way: a fresh wallet that is its own fee account hit
+  Anchor 1.x `ConstraintDuplicateMutableAccount` (2040), fixed with `dup` on `fee_usdc`; JSON note plaintexts were
+  over 256 bytes once encrypted, so `notecrypt.mjs` now packs them in a small binary form (investor 174 B, loan 213 B).
+- Adversarial (`adv_*`, on top of the spec): garbage proofs, a draw proof used as a withdraw proof, zero root, another
+  pool's tree, forged loan accounts (wrong owner 3007, wrong address 2006), share-math overflow 6032, payout to the
+  vault (self-harm only), a foreign grant. 8/8.
+- Rules sequence green on seeds 1, 7, 42, 2026, 31337 (60 steps each).
+- `scripts/v2/e2e.ts` on a local validator: 2 deposits, 2 relayed draws to fresh addresses, repay from the payout
+  address, relayed withdraw with a 0.1 USDC fee, replay refused (System 0), grant, audit ok with the unposted loan
+  flagged, audit recorded.
+- Browser: `web/v2/index.html` + `client.bundle.js`. `web-check.ts` runs the bundle in Node: 8/8 PASS (withdraw proof
+  3.8 s single-threaded).
+
+**Class mein kaise samjhana hai (steps 4 to 6):** "Draw instruction ka order yeh hai: pehle pool setup, phir amount
+aur liquidity, phir instructions sysvar se pichli instruction padhte hain. Woh Ed25519 precompile honi chahiye, ek hi
+signature, aur saare offsets usi instruction ke andar fixed jagah par. Warna attacker precompile se X ka signature
+verify karwa deta aur hum T ki key padh lete (offset spoofing). Phir message ka domain, pool, commitment aur age, phir
+field checks (x aur x+r do alag PDA ban jaate, double spend), aur aakhir mein Groth16. Proof ke public inputs mein
+ctxHash hai: sha256(pool, recipient), is liye koi relayer proof utha kar paisa apne account mein nahi bhej sakta."
+
+### 3 Dec, step 7 (devnet)
+
+- Devnet (Agave 4.5) refuses new SBPF v0/v1/v2 programs since slot 528,768,000 (SIMD-0500). Built SBPF v3 with
+  `--tools-version v1.54 --arch v3`. solana-cli 3.0.13 cannot parse a new v3 ELF, so `scripts/v2/deploy-loader.ts`
+  uploads and deploys with raw loader-v3 instructions. On-chain sha256 = local build. Cost 0.963 SOL.
+- LiteSVM 0.10 cannot load the new v3 file either; the 63 LiteSVM tests stay on the v2 build of the same source,
+  devnet exercises the v3 binary. Open item for step 8: try LiteSVM 0.18 to test the exact v3 binary.
+- `e2e.ts --pool 1` on devnet: all green, final idle 1,039.6 / outstanding 100 / shares 1,100, auditor ok with sme-2
+  flagged, replayed withdraw refused. Draw 126,207 CU, withdraw 141,763 CU (about 7% below the v2 build). Run cost
+  0.224 SOL. Wallet now 3.985 SOL.
+- `scripts/v2/observer.ts <pool>`: table of signers + events from public data only. In DEVNET-v2.md.
+
+**Class mein kaise samjhana hai (step 7):** "Devnet par naya program sirf SBPF v3 mein deploy hota hai, kyunke
+SIMD-0500 feature ne v0, v1, v2 ka naya deploy band kar diya. Purane programs chalte rehte hain. Hamara CLI purana
+tha aur naye v3 ELF ko parse nahi kar sakta tha, is liye maine loader ki teen instructions khud bheji: buffer
+banao, 1000-byte tukdon mein likho, phir deploy. Check sirf cluster karta hai. Observer table dikhati hai ke loan
+aur withdraw par signer sirf relayer hai, aur paisa fresh address par jaata hai, is liye borrower ka wallet kahin
+nazar nahi aata."
+
+### 3 Dec, step 8 (independent review)
+
+A fresh reviewer got only SPEC-v2 and the diff (no build, no other files). No on-chain way to take vault funds
+found; the checked-and-correct list covers Ed25519 introspection, field checks, public input order, PDA seeds,
+re-init and double spend, the Merkle tree, share math, ctxHash binding and the circuits.
+
+Fixed off-chain (commit 1aef352), verified on a local validator (e2e green, web-check 14/14) and on devnet
+(auditor report ok with the new checks):
+- events only from our program's own invoke frame (`zk/client/logs.mjs`, 4 unit tests), pagination, duplicate
+  leaves refused, tree rebuilt and compared with the on-chain root (client and auditor);
+- auditor flags a repay below principal + flat-rate interest;
+- web page: pool address from the user, relayer must serve that pool and program, fee cap + confirm, text only
+  (no innerHTML from the relayer or files), secrets kept before sending;
+- relayer: payout account created inside the same transaction, recipient owner checked, draw needs the loan
+  note, which it opens and checks against the proof and a minimum rate; CORS only for the local page.
+
+Waiting for a decision (program or spec changes): deposit `expected_shares`, withdraw `min_payout`, note hash in
+the withdraw ctxHash, spec text corrections (root_index u32, privacy wording, event authenticity, interest model).
+Documented, not changed: payout to the vault, overdue loans at face value, first-depositor dust.
+
+**Class mein kaise samjhana hai (step 8):** "Reviewer ko sirf spec aur diff diya, taake woh meri soch se
+mutasir na ho. Program mein paisa churane ka rasta nahi mila, lekin off-chain hisson mein asal masle the: koi bhi
+program hamare event jaisi bytes log kar sakta tha, to auditor aur browser dhoka kha sakte the. Fix: log mein
+invoke stack track karo, sirf woh 'Program data' line maano jo hamare program ne khud likhi. Aur page pool ka
+address relayer se le raha tha; ab user deta hai, aur relayer ki fee ki hadd user set karta hai."
+
+### 6 Dec 2026, step 8 decisions applied (REQ-155, erratum E2), upgrade, merge
+
+Decisions (6 Dec): `expected_shares` yes; `min_payout` and the note hash in ctxHash no (stay documented); spec
+erratum E2 approved (root_index u32, privacy linkages, REQ-174 event authenticity and root rebuild, flat interest
+model, REQ-169's +1 wire test is a heuristic).
+
+- SPECIFY: REQ-155 in SPEC-v2 (UC-04), error 6034 `SharesMoved`; 66 requirements in total.
+- TESTS FIRST: `req_155_expected_shares_must_match` failed on the old code (commit 1c40f2a). The test harness
+  only learned to pass the new argument (`ix_deposit_full`); no assertion of an existing test changed.
+- BUILD: one `require!` after `ZeroShares` (commit c245ff2). Full suite 64/64 passed (248 s), v1 111/111.
+- Clients pass the predicted shares: `scripts/v2/lib.ts`, `e2e.ts`, `web/v2/client.mjs`; the page shows "pool
+  changed" on 6034 and drops the pending note.
+- Devnet upgrade in place: tx `6bmtQW29...wTft2F7c`, slot 529,973,064, on-chain sha256 = local v3 build, 0.0033 SOL.
+  The plain `Upgrade` instruction was enough although the ELF grew by 552 bytes.
+- Devnet checks on the upgraded binary: refusals 9/9 on pool 1 and pool 2 (incl. 6034 for expected + 1), full
+  e2e on pool 2 green, audit ok. Details in DEVNET-v2.md.
+- web-check flaked with ECONNRESET in 2 of 3 runs: the browser-like client reused a keep-alive socket that Node's
+  server had closed during the ~5 s proof. Fix: `keepAliveTimeout` 65 s on the relayer server; 3 runs 14/14.
+- `programs/zk_probe` (the verify-early spike) removed before the merge; kept in commit 4f46177.
+
+**Class mein kaise samjhana hai (REQ-155):** "Deposit ke waqt page pool ki halat dekh kar shares ka hisaab
+lagata hai aur note usi number par commit hota hai. Agar beech mein kisi aur ka deposit ya repay aa jaye to
+program alag shares deta aur note leaf se match na karta, yani investor apna paisa nikal na pata. Ab client woh
+number `expected_shares` mein bhejta hai aur program kehta hai: mera hisaab tumhare se alag hai to kuch mat karo
+(6034). Paisa kabhi phansta nahi, bas dobara sign karna padta hai. Test pehle likha, fail dekha, phir ek line ka
+`require!` lagaya, phir devnet par upgrade aur dono cases simulate kiye."

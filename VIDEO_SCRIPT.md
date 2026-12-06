@@ -1,129 +1,105 @@
-# Video script: Attested Credit Pool (3 minutes)
+# Video script: Private Credit Pool, v2 (3 minutes)
 
 Aap apni awaaz mein record karenge. Har scene mein: **waqt**, **screen pe kya**, **Roman Urdu note**
-(sirf aap ke liye) aur **English line** (yehi bolni hai). English lines kul taqreeban 400 alfaaz hain,
-150 alfaaz per minute ki raftaar se 3 minute. Aahista bolein; agar waqt barhe to `[optional]` wali
-lines chhod dein.
+(sirf aap ke liye) aur **English line** (yehi bolni hai). English lines kul taqreeban 410 alfaaz hain,
+150 alfaaz per minute ki raftaar se takreeban 2:45. Aahista bolein; agar waqt barhe to `[optional]` wali
+lines chhod dein. (v1 ka script git tag `v1.0-public` mein hai.)
 
 ## Recording se pehle (camera band)
 
-Naya pool 3 tayyar karein taake camera pe sirf dilchasp hissa aaye:
-
 ```bash
 cd assignments/capstone-build
-./acp setup --pool 3
-./acp create-pool --term 60
-./acp deposit --who investor1 --amount 3000
-./acp deposit --who investor2 --amount 2000
-./acp request --nonce 1 --amount 1000 && ./acp attest --nonce 1 --collateral 2000
-./acp request --nonce 2 --amount 500  && ./acp attest --nonce 2 --collateral 1000
-./acp approve --nonce 1 --who member1
-./acp approve --nonce 2 --who member2 && ./acp approve --nonce 2 --who member3
+npx tsx scripts/v2/e2e.ts --pool 3 > /tmp/e2e-pool3.log   # naya pool (1 aur 2 pehle chal chuke), takreeban 1 minute, ~0.02 SOL (actors pehle se funded)
+npx tsx scripts/v2/observer.ts <pool 3 ka address>        # table pehle se ek baar dekh lein
 clear
 ```
 
-- Loan 1 ki **sirf ek** approval pehle se hai; doosri camera pe hogi.
-- Terminal: light theme, font 18 ya bara, window full screen, `clear` karke shuru.
-- Browser tabs pehle se khule hon: `docs/architecture.png`, DEVNET.md (GitHub pe), ek explorer link.
-- Har command pehle se ek text file mein likh lein aur copy-paste karein; typing pe waqt zaya na ho.
-- Recording ke baad: YouTube pe upload, captions **on**, upload deadline se kai ghante pehle (auto-captions
+- Pool 2 ka address e2e ki output ki pehli `pool ...` line mein hai. Camera pe e2e dobara chalana ho to
+  naya pool id dein (3), warna pehle se chala hua log scroll karein.
+- Browser tabs pehle se khule hon: `docs/architecture-v2.png`, DEVNET-v2.md (GitHub pe), pool 3 ke
+  `draw_loan` tx ka explorer link (e2e output mein `relayer submits draw_loan` wali line).
+- Terminal: light theme, font 18 ya bara, full screen.
+- Recording ke baad: YouTube pe upload, captions **on**, deadline se kai ghante pehle (auto-captions
   mein waqt lagta hai).
 
 ---
 
 ## Scene 1: Hook (0:00 to 0:15)
 
-- **Screen:** README ka title aur pehla paragraph, ya architecture diagram.
-- **Note:** Seedha masla. Apna naam aur Turbin3 ek line mein.
+- **Screen:** README ka title, phir architecture-v2 diagram.
+- **Note:** Seedha masla. Naam aur Turbin3 ek line mein.
 - **English:**
-  > "Hi, I'm Abdullah from the Turbin3 Builders Cohort. This is Attested Credit Pool: a USDC lending pool
-  > on Solana where a loan cannot pay out until its collateral is attested, a credit committee has
-  > approved it, and the program itself has checked the loan-to-value limit."
+  > "Hi, I'm Abdullah from the Turbin3 Builders Cohort. This is the Private Credit Pool: small business
+  > loans on Solana where the program enforces every credit rule, but nobody watching the chain can tell
+  > who borrowed or what their collateral is worth."
 
 ## Scene 2: The problem (0:15 to 0:35)
 
-- **Screen:** README, section "The problem".
-- **Note:** Kis ka dard: fund ka risk officer aur investor. Aaj sab spreadsheet aur PDF mein hai.
+- **Screen:** README, "The problem v2 solves".
+- **Note:** v1 ka zikr: woh sab public karta tha, isi liye v2.
 - **English:**
-  > "In private credit, a fund pays out a loan after a valuer checks the collateral and a committee signs
-  > off. Today that trail lives in spreadsheets, emails and PDFs. Investors and auditors see it months
-  > later, in a report, and they simply have to trust that the fund followed its own rules."
+  > "My first version put every loan on-chain: the borrower's wallet, the amount, the collateral value.
+  > Great for auditors, but no real business would borrow like that, and no fund would show its book to
+  > competitors. So the question became: can the chain check the rules without seeing the data?"
 
-## Scene 3: How it works (0:35 to 1:00)
+## Scene 3: How it works (0:35 to 1:10)
 
-- **Screen:** `docs/architecture.png`. Cursor se baayen se daayen: actors, program, accounts; phir neeche
-  status chain.
-- **Note:** Paanch actors, ek program, har loan ka apna PDA. Status chain pe ungli rakh ke chalein.
+- **Screen:** `docs/architecture-v2.png`. Cursor: pehle baayen actors, phir program, phir daayen PDAs.
+- **Note:** Teen cheezein: KYC proof, attestor ka Ed25519 signature, relayer. Diagram pe ungli rakh ke chalein.
 - **English:**
-  > "Each actor signs with their own wallet. The borrower requests a loan with the hash of the collateral
-  > documents. The attestor, a custodian or valuer, records the collateral value against that same hash.
-  > Committee members approve until the threshold is met. Only then can the borrower draw, and the program
-  > checks the approvals, the LTV, the age of the attestation and the pool's idle USDC. [optional: Every loan
-  > and every evidence hash has its own PDA, so a document hash can be used only once per pool.]"
+  > "Investors deposit USDC and get a private note in an on-chain Merkle tree. A custodian checks the
+  > borrower's collateral off-chain and signs only a commitment to its value. In the browser, the borrower
+  > builds a Groth16 proof: I am on the fund's KYC list, and my loan is within the loan-to-value limit of
+  > this signed collateral. The fund's relayer submits it. In that one transaction the program checks the
+  > attestor's Ed25519 signature through the instructions sysvar, verifies the proof, and pays a fresh
+  > address. [optional: The proof is bound to the pool and the recipient, so the relayer cannot redirect
+  > the money.]"
 
-## Scene 4: Demo, part 1 (1:00 to 1:40)
+## Scene 4: Demo, the flow (1:10 to 1:45)
 
-- **Screen:** Terminal. Commands ek ek karke:
-  ```bash
-  ./acp status
-  ./acp approve --nonce 1 --who member2
-  ./acp draw --nonce 1
-  ./acp draw --nonce 2
-  ./acp write-off --nonce 2
-  ```
-- **Note:** `status` mein V 5,000 aur price 1 dikhayein. Draw ke baad V wahi rehta hai. Phir write-off
-  foran: laal rang mein **6031 NotYetDue** aayega. Ye refusal demo ka sab se acha lamha hai, us pe ruk
-  kar bolein.
+- **Screen:** Terminal, pool 3 ka e2e log (ya live run). Scroll karte hue rukein: deposits, `draw_loan`,
+  repay, withdraw, aur **`refused as expected: replay`** wali line.
+- **Note:** Replay refusal pe ruk kar bolein: double spend nahi ho sakta.
 - **English:**
-  > "This is devnet. The pool holds five thousand USDC from two investors, share price one. The second
-  > committee member approves loan one, two of two, and the borrower draws. The pool value stays the same:
-  > the USDC moved from idle to lent out. Loan two is drawn too, with a sixty-second term for this demo.
-  > If the admin tries to write it off now, the program refuses: not yet due."
+  > "This is devnet. Two investors deposit. Two businesses draw loans; each proof takes about a second.
+  > One repays from its payout address. An investor withdraws four hundred shares through the relayer to a
+  > fresh address, and gets the share value including the interest. If the same withdrawal is sent again,
+  > the program refuses it: the note's nullifier is already recorded."
 
-## Scene 5: Demo, part 2 (1:40 to 2:15)
+## Scene 5: Demo, what the world sees (1:45 to 2:20)
 
-- **Screen:**
-  ```bash
-  ./acp repay --nonce 1
-  ./acp withdraw --who investor2 --shares 1000
-  ./acp write-off --nonce 2 --wait
-  ./acp status
-  ```
-- **Note:** Repay ke baad price 1.004. Withdraw mein 1,004 USDC milte hain. `--wait` countdown dikhata
-  hai; agar lamba ho to edit mein kaat dein. Aakhri `status` mein loan 1 hara (repaid), loan 2 laal
-  (writtenOff), price 0.879.
+- **Screen:** Explorer: `draw_loan` tx (teen instructions, ek signer). Phir terminal mein `observer.ts` ki
+  table. Phir e2e log ka auditor report: `"ok": true` aur `note_posted=false` flag.
+- **Note:** Explorer pe signer ki taraf ishara: sirf relayer. Phir table, phir auditor ka flag.
 - **English:**
-  > "The borrower repays one thousand plus a twenty USDC fee. That fee is the investors' income: the share
-  > price goes up. Investor two burns a thousand shares and receives one thousand and four USDC. Once the
-  > due date passes on the cluster clock, the write-off goes through. No USDC moves; the pool value drops
-  > by the lost principal, so the share price falls. [optional: Every one of these transactions is linked
-  > in DEVNET.md.]"
+  > "Here is the draw on the explorer: a compute budget instruction, the Ed25519 check, and our program.
+  > One signer, the relayer. No borrower wallet anywhere. This table is everything an outsider can read:
+  > totals and amounts, but not who borrowed, not the collateral, not which deposit was withdrawn. The
+  > auditor the fund grants can decrypt everything. Its report reconciles the totals and flags the one loan
+  > whose encrypted note was never posted."
 
-## Scene 6: Tests and security (2:15 to 2:35)
+## Scene 6: Tests and security (2:20 to 2:40)
 
-- **Screen:** README, "Tests" table; ya terminal mein pehle se chala hua `cargo test` ka result.
-- **Note:** Spec pehle, tests pehle, code baad mein. Numbers bilkul yehi bolein: 81 aur 29.
+- **Screen:** README, "Tests (v2)" table.
+- **Note:** Numbers bilkul yehi: 66 requirements, 64 program tests, 13 circuit tests.
 - **English:**
-  > "I wrote the spec first: eighty requirements, each with must-succeed and must-fail cases, and the
-  > tests before the code. Eighty-one spec tests and twenty-nine adversarial tests pass: accounts from
-  > another pool, swapped vaults, forged accounts, overflow. A fresh reviewer checked the program against
-  > the spec before devnet."
+  > "I wrote the spec first: sixty-six requirements, then the tests, then the code. Sixty-four program
+  > tests and thirteen circuit tests pass, including garbage proofs, a draw proof replayed as a withdrawal,
+  > another pool's tree and forged loan accounts."
 
-## Scene 7: Limitations and roadmap (2:35 to 2:52)
+## Scene 7: Limits (2:40 to 2:53)
 
-- **Screen:** README, "Known limitations" ka pehla point, phir "Roadmap".
-- **Note:** Khud kamzori batana aitbaar banata hai. Sirf ek misaal, phir privacy wala roadmap.
+- **Screen:** README, "Known limitations (v2)".
+- **Note:** Khud kamzori batana aitbaar banata hai.
 - **English:**
-  > "It has known limits, and I list them. For example, a deposit just before a repayment captures most
-  > of the fee; a test proves it. Version two accrues the fee over time, and adds the privacy layer:
-  > the attestation checked inside a zero-knowledge proof, so amounts and borrowers stay private."
+  > "The limits are listed: the trusted setup is a demo, the anonymity set is small until more people use
+  > it, and repaying from your own wallet would reveal you."
 
-## Scene 8: Close (2:52 to 3:00)
+## Scene 8: Close (2:53 to 3:00)
 
-- **Screen:** GitHub repo ka page (README upar).
-- **Note:** Muskurayein, link ki taraf ishara.
+- **Screen:** GitHub repo ka page.
 - **English:**
-  > "The code, the tests and every devnet transaction are in the repo. Thanks for watching."
+  > "Code, tests and every devnet transaction are in the repo. Thanks for watching."
 
 ---
 
@@ -131,22 +107,26 @@ clear
 
 | Scene | Waqt | English alfaaz (taqreeban) |
 |---|---|---|
-| 1 Hook | 0:00 to 0:15 | 45 |
+| 1 Hook | 0:00 to 0:15 | 40 |
 | 2 Problem | 0:15 to 0:35 | 52 |
-| 3 How it works | 0:35 to 1:00 | 86 (66 without the optional line) |
-| 4 Demo 1 | 1:00 to 1:40 | 70 |
-| 5 Demo 2 | 1:40 to 2:15 | 72 (63 without the optional line) |
-| 6 Tests | 2:15 to 2:35 | 47 |
-| 7 Limits, roadmap | 2:35 to 2:52 | 50 |
-| 8 Close | 2:52 to 3:00 | 15 |
+| 3 How it works | 0:35 to 1:10 | 95 (78 without the optional line) |
+| 4 Demo, flow | 1:10 to 1:45 | 65 |
+| 5 Demo, observer | 1:45 to 2:20 | 75 |
+| 6 Tests | 2:20 to 2:40 | 42 |
+| 7 Limits | 2:40 to 2:53 | 30 |
+| 8 Close | 2:53 to 3:00 | 13 |
 
-Kul 437 alfaaz (dono optional lines ke baghair 408): 150 alfaaz per minute pe 2:55 se 2:45, aur demo
-commands ke beech ke waqfe alag. Is liye pehli recording mein dono `[optional]` lines chhod dein; waqt
-bache to doosri recording mein daal lein. Countdown (`--wait`) ka intezar edit mein kaatna hai.
+Pehli recording mein `[optional]` line chhod dein; waqt bache to doosri mein daal lein.
 
 ## Sawal jo video ke baad pooche ja sakte hain
 
-1. Write-off pe koi USDC kyun nahi hilta, phir bhi share price kyun girti hai?
-2. Program vault ka balance kyun nahi, `idle_usdc` kyun ginta hai? (donation se price nahi hilni chahiye)
-3. Attestor jhoot bole to kya hota hai? (trust assumption; v2 mein proof)
-4. Ek hi document hash do loans pe kyun nahi lag sakta? (evidence PDA ka address)
+1. Relayer proof utha kar paisa apne account mein kyun nahi bhej sakta? (ctxHash = sha256(pool, recipient)
+   proof ka public input hai; recipient badla to proof fail.)
+2. Attestor ka signature program kaise padhta hai? (instructions sysvar se pichli instruction; woh Ed25519
+   precompile honi chahiye aur offsets fixed, warna offset spoofing.)
+3. Same note do baar kyun nahi nikal sakta? (nullifier hash ka PDA; doosri baar `init` fail: account
+   already in use.)
+4. Field element check kyun? (x aur x + r proof ke liye ek hi number hain lekin PDA seeds mein alag; check
+   na ho to ek note do nullifiers se do baar kharch ho sakta.)
+5. Auditor ko sab kaise dikhta hai, baaqi duniya ko kyun nahi? (notes fund ki viewing key pe encrypted;
+   grant mein woh key auditor ki x25519 key pe encrypted hai.)

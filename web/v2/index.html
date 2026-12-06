@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private Credit Pool (devnet)</title>
+<style>
+  :root { --ink:#1b1f24; --muted:#5d6670; --line:#e3e6ea; --bg:#f7f8fa; --card:#fff; --accent:#3557d4;
+          --green:#1f8a4c; --red:#c23b3b; --amber:#a86b00; --violet:#7a3fb8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:12px; padding:14px 24px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0; } header .grow { flex:1; }
+  .tag { font-size:12px; padding:2px 8px; border-radius:99px; background:#eef1fb; color:var(--accent); }
+  main { max-width:1020px; margin:0 auto; padding:20px 24px 40px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card h2 { font-size:14px; margin:0 0 12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  input, textarea, select { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; min-width:0; }
+  textarea { width:100%; font:12px ui-monospace,monospace; height:90px; }
+  input.wide { flex:1; font-family:ui-monospace,monospace; font-size:13px; }
+  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); } button:disabled { opacity:.45; cursor:not-allowed; }
+  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .tile { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .tile .k { font-size:12px; color:var(--muted); } .tile .v { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; } th, td { text-align:left; padding:6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-size:12px; } code { font-size:12px; }
+  .hidden { color:var(--violet); } .meta { color:var(--muted); font-size:13px; }
+  #log div { font-size:13px; padding:3px 0; } .ok { color:var(--green); } .err { color:var(--red); } .busy { color:var(--amber); }
+</style>
+</head>
+<body>
+<header><h1>Private Credit Pool</h1><span class="tag">devnet</span><span class="tag">proofs made in this browser</span><div class="grow"></div>
+  <button id="connect" class="ghost">Connect wallet</button></header>
+<main>
+  <section class="card">
+    <h2>Pool</h2>
+    <div class="row"><input id="poolAddr" class="wide" placeholder="pool address (from the fund, not from the relayer)" value="8hbUL2CVLAc5yQD1cwaCoe5bQshDXRZz56VDb92vUXNL"></div>
+    <div class="row"><input id="relayerUrl" class="wide" value="http://127.0.0.1:8787"><input id="maxFee" size="8" value="0.5" title="highest relayer fee you accept, USDC"><button id="load">Load pool</button></div>
+    <div class="tiles">
+      <div class="tile"><div class="k">Idle USDC</div><div class="v" id="idle">-</div></div>
+      <div class="tile"><div class="k">Outstanding loans</div><div class="v" id="out">-</div></div>
+      <div class="tile"><div class="k">Total shares</div><div class="v" id="shares">-</div></div>
+      <div class="tile"><div class="k">Share value</div><div class="v" id="price">-</div></div>
+    </div>
+    <p class="meta" id="poolMeta"></p>
+  </section>
+
+  <section class="two">
+    <div class="card">
+      <h2>Investor</h2>
+      <div class="row"><input id="depAmt" placeholder="USDC" size="8"><button id="deposit" disabled>Deposit (wallet signs)</button></div>
+      <p class="meta">Your note secret is made here and kept in this browser (download a backup). The chain sees your wallet, the amount and a commitment.</p>
+      <div class="row"><select id="noteSel"></select><button id="exportNotes" class="ghost">Download notes</button><label class="ghost"><input type="file" id="importNotes" hidden>Import</label></div>
+      <div class="row"><input id="wdShares" placeholder="shares (USDC units)" size="14"><button id="withdraw" disabled>Prove + withdraw via relayer</button></div>
+      <p class="meta">Default path: the relayer submits and pays the fee; it takes its fee in USDC. Paid to a fresh address made here. No link to your deposit is on-chain.</p>
+    </div>
+    <div class="card">
+      <h2>Borrower</h2>
+      <p class="meta">KYC credential (from the fund admin):</p><textarea id="cred" placeholder='{"k": "...", "kycRoot": "...", "kycPath": [...], "kycIdx": [...]}'></textarea>
+      <p class="meta">Attestation (from the attestor):</p><textarea id="att" placeholder='{"collateral": "...", "attSalt": "...", "attCommitment": "0x..", "message": "0x..", "signature": "0x..", "attestor": "0x.."}'></textarea>
+      <div class="row"><input id="drawAmt" placeholder="loan USDC" size="10"><input id="rate" placeholder="rate bps" size="8" value="900"><button id="draw" disabled>Prove + draw via relayer</button></div>
+      <p class="meta">No wallet needed. Paid to a fresh address made here (download its key to repay later).</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>What an observer sees</h2>
+    <table><thead><tr><th>Event</th><th>Public</th><th>Hidden (only in encrypted notes)</th><th>Tx</th></tr></thead><tbody id="events"></tbody></table>
+  </section>
+  <section class="card"><h2>Activity</h2><div id="log"></div></section>
+</main>
+
+<!-- @solana/web3.js 1.98.4, pinned with a subresource integrity hash (same bytes as the npm package). -->
+<script src="https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js"
+        integrity="sha384-I45YF+S0YGWIolUyTksLk9TNtTqaDgZg8e6T1OoBoJvvFmphqYNIPZw3Kl0TkZNN"
+        crossorigin="anonymous"></script>
+<script type="module">
+import { makeClient, fmt, parseUsdc, USDC, toHex } from "./client.bundle.js";
+const web3 = window.solanaWeb3;
+const $ = (id) => document.getElementById(id);
+const idl = await (await fetch("./idl.json")).json();
+const rpc = new URLSearchParams(location.search).get("rpc") ?? "https://api.devnet.solana.com"; // ?rpc= for a local validator
+const connection = new web3.Connection(rpc, "confirmed");
+const acp = makeClient(web3, idl, connection);
+let info = null, pool = null, evs = [], wallet = null, provider = null;
+
+// Text from the relayer, the chain or an imported file is only ever set as text, never as HTML.
+const log = (msg, cls = "", sig = null) => {
+  const d = document.createElement("div"); d.className = cls; d.textContent = msg;
+  if (sig) { d.append(" "); d.append(txAnchor(sig)); }
+  $("log").prepend(d);
+};
+const txAnchor = (sig) => { const a = document.createElement("a"); a.target = "_blank"; a.href = `https://explorer.solana.com/tx/${encodeURIComponent(sig)}?cluster=devnet`; a.textContent = `${String(sig).slice(0, 12)}...`; return a; };
+const txLink = (sig) => txAnchor(sig).outerHTML;
+const notes = () => JSON.parse(localStorage.getItem("pcp-notes") || "[]");
+const saveNotes = (n) => { localStorage.setItem("pcp-notes", JSON.stringify(n)); renderNotes(); };
+const download = (name, obj) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)])); a.download = name; a.click(); };
+// Proving keys are served from the repo (zk/keys); fetched once as bytes.
+const keyCache = {};
+async function keys(c) {
+  if (!keyCache[c]) {
+    const get = async (f) => ({ type: "mem", data: new Uint8Array(await (await fetch(`../../zk/keys/${f}`)).arrayBuffer()) });
+    keyCache[c] = [await get(`${c}.wasm`), await get(`${c}_final.zkey`)];
+  }
+  return keyCache[c];
+}
+
+function renderNotes() {
+  const mine = notes().filter((n) => !pool || n.pool === pool.pool.toBase58());
+  $("noteSel").replaceChildren(...(mine.length ? mine.map((n, i) => {
+    const o = document.createElement("option"); o.value = String(i); o.disabled = !!n.spent || !!n.pending;
+    o.textContent = `${n.label}: ${fmt(n.shares)} shares${n.spent ? " (spent)" : ""}${n.pending ? " (pending: check the chain)" : ""}`;
+    return o;
+  }) : [Object.assign(document.createElement("option"), { textContent: "no notes yet" })]));
+  $("withdraw").disabled = !pool || !mine.some((n) => !n.spent && !n.pending);
+}
+
+async function refresh() {
+  pool = await acp.loadPool(new web3.PublicKey($("poolAddr").value.trim()));
+  evs = await acp.events(pool.pool);
+  $("idle").textContent = fmt(pool.idle); $("out").textContent = fmt(pool.outstanding); $("shares").textContent = fmt(pool.shares);
+  $("price").textContent = pool.shares ? (Number(pool.value) / Number(pool.shares)).toFixed(6) : "1.000000";
+  $("poolMeta").textContent = `pool ${pool.pool.toBase58()} (admin ${pool.admin.toBase58()}), max LTV ${pool.maxLtvBps / 100}%, relayer ${pool.relayer.toBase58().slice(0, 8)}.., relayer fee ${fmt(BigInt(info.minFee))} USDC (your limit ${$("maxFee").value})`;
+  const row = (e) => {
+    const h = (b) => `<code>${toHex(b).slice(0, 14)}..</code>`;
+    switch (e.name) {
+      case "NoteCreated": return [`note #${e.leafIndex}`, `commitment ${h(e.commitment)}`, `<span class="hidden">shares, owner secret</span>`];
+      case "NoteSpent": return ["withdraw", `nullifier ${h(e.nullifierHash)}, ${fmt(e.withdrawShares)} shares, ${fmt(e.payout)} USDC`, `<span class="hidden">which note</span>`];
+      case "LoanDrawn": return ["loan drawn", `${fmt(e.amount)} USDC, loan ${h(e.loanCommitment)}`, `<span class="hidden">borrower, collateral, rate</span>`];
+      case "LoanNotePosted": return ["loan note", `${e.note.length} encrypted bytes`, `<span class="hidden">terms, for the auditor</span>`];
+      case "AuditorGranted": return ["auditor granted", `<code>${e.auditor.toBase58().slice(0, 8)}..</code>`, ""];
+      default: return [e.name, "", ""];
+    }
+  };
+  $("events").innerHTML = evs.slice().reverse().map((e) => `<tr>${row(e).map((c) => `<td>${c}</td>`).join("")}<td>${txLink(e.signature)}</td></tr>`).join("");
+  renderNotes();
+  $("draw").disabled = false;
+  $("deposit").disabled = !wallet;
+}
+
+async function run(label, f) {
+  log(`${label}...`, "busy");
+  try { await f(); await refresh(); } catch (e) { log(`${label}: ${e.message ?? e}`, "err"); console.error(e); }
+}
+
+// The pool address comes from the fund (typed or pasted), never from the relayer. The relayer must be
+// the pool's own relayer, for this pool and this program, or the page refuses to use it.
+$("load").onclick = () => run("load pool", async () => {
+  const want = new web3.PublicKey($("poolAddr").value.trim());
+  const i = await (await fetch($("relayerUrl").value + "/info")).json();
+  const p = await acp.loadPool(want);
+  if (i.programId !== idl.address) throw new Error(`relayer serves program ${i.programId}, this page is for ${idl.address}`);
+  if (i.pool !== want.toBase58()) throw new Error(`relayer serves pool ${i.pool}, not ${want.toBase58()}`);
+  if (i.relayer !== p.relayer.toBase58()) throw new Error("this relayer is not the pool's relayer");
+  info = i;
+});
+$("connect").onclick = async () => {
+  provider = window.phantom?.solana ?? window.solflare ?? window.backpack ?? window.solana;
+  if (!provider) return log("No Solana wallet found (Phantom or Solflare, set to devnet).", "err");
+  await provider.connect(); wallet = provider.publicKey; $("connect").textContent = wallet.toBase58().slice(0, 6) + "..";
+  $("deposit").disabled = !pool;
+};
+$("deposit").onclick = () => run("deposit", async () => {
+  const amount = parseUsdc($("depAmt").value);
+  pool = await acp.loadPool(pool.pool); // shares are predicted from the freshest pool state
+  const { tx, note } = await acp.depositTx(wallet, pool, amount, `note-${notes().length + 1}`);
+  tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
+  const signed = await provider.signTransaction(tx);
+  // Keep the note secret before anything is sent, so a crash after sending cannot lose it.
+  saveNotes([...notes(), { ...note, pending: true }]);
+  let sig;
+  try { sig = await connection.sendRawTransaction(signed.serialize()); }
+  catch (e) {
+    // Refused in preflight simulation: nothing landed, so the pending note can go.
+    if (/simulation failed/i.test(String(e.message))) saveNotes(notes().filter((n) => n.commitment !== note.commitment));
+    if (/0x1792|SharesMoved/.test(String(e.message) + JSON.stringify(e.logs ?? ""))) throw new Error("the pool changed while you signed (another deposit, repay or withdraw); nothing was taken, try again");
+    throw e;
+  }
+  await connection.confirmTransaction(sig, "confirmed");
+  // The program refuses the deposit if the pool moved since the prediction (REQ-155, SharesMoved), so a
+  // landed deposit always matches this note. Still compare with the leaf, as a check of the page itself.
+  const mine = (await acp.events(pool.pool)).find((e) => e.signature === sig && e.name === "NoteCreated");
+  const ok = !!mine && BigInt(toHex(mine.commitment)) === BigInt(note.commitment);
+  saveNotes(notes().map((n) => (n.commitment === note.commitment ? { ...n, pending: !ok } : n)));
+  if (!ok) throw new Error(`deposit ${sig} landed but its leaf is not this note's commitment; keep the downloaded notes`);
+  log(`deposited ${fmt(amount)} USDC, note kept in this browser:`, "ok", sig);
+});
+$("withdraw").onclick = () => run("withdraw", async () => {
+  const all = notes(), mine = all.filter((n) => n.pool === pool.pool.toBase58());
+  const note = mine[Number($("noteSel").value)];
+  const w = parseUsdc($("wdShares").value);
+  const recipient = web3.Keypair.generate();
+  log("making the withdraw proof in this browser...", "busy");
+  const t0 = performance.now();
+  const req = await acp.withdrawRequest(pool, evs, note, w, recipient.publicKey, info, await keys("withdraw"), parseUsdc($("maxFee").value));
+  log(`proof made in ${Math.round(performance.now() - t0)} ms`, "ok");
+  if (!confirm(`Withdraw ${fmt(w)} shares: about ${fmt(req.payout - req.fee)} USDC to a fresh address, relayer fee ${fmt(req.fee)} USDC. Send?`)) throw new Error("cancelled");
+  // Keep the payout key and the change note before sending (pending until the relayer answers).
+  download(`payout-${recipient.publicKey.toBase58().slice(0, 6)}.json`, Array.from(recipient.secretKey));
+  saveNotes([...all, { ...req.changeNote, pending: true }]);
+  const r = await fetch($("relayerUrl").value + "/withdraw", { method: "POST", body: JSON.stringify(req.body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(String(j.error));
+  saveNotes(notes().map((n) => n.commitment === note.commitment ? { ...n, spent: true } : n.commitment === req.changeNote.commitment ? { ...n, pending: false } : n));
+  log(`withdrew ${fmt(req.payout - req.fee)} USDC to fresh ${recipient.publicKey.toBase58().slice(0, 8)}.. (key downloaded), relayer fee ${fmt(req.fee)}:`, "ok", j.sig);
+});
+$("draw").onclick = () => run("draw", async () => {
+  const cred = JSON.parse($("cred").value), att = JSON.parse($("att").value);
+  const amount = parseUsdc($("drawAmt").value), rate = Number($("rate").value);
+  const payout = web3.Keypair.generate();
+  log("making the draw proof in this browser...", "busy");
+  const t0 = performance.now();
+  const body = await acp.drawRequest(pool, cred, att, amount, rate, payout.publicKey, await keys("draw"));
+  log(`proof made in ${Math.round(performance.now() - t0)} ms`, "ok");
+  // Keep the payout key before sending: the loan is paid to it.
+  download(`loan-payout-${payout.publicKey.toBase58().slice(0, 6)}.json`, Array.from(payout.secretKey));
+  const r = await fetch($("relayerUrl").value + "/draw", { method: "POST", body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(String(j.error));
+  log(`drew ${fmt(amount)} USDC to fresh ${payout.publicKey.toBase58().slice(0, 8)}.. (key downloaded):`, "ok", j.sig);
+});
+$("exportNotes").onclick = () => download("private-credit-notes.json", notes());
+$("importNotes").onchange = async (e) => saveNotes([...notes(), ...JSON.parse(await e.target.files[0].text())]);
+renderNotes();
+</script>
+</body>
+</html>

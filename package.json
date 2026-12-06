@@ -6,15 +6,24 @@
     "devnet:e2e": "tsx scripts/devnet-e2e.ts",
     "acp": "tsx scripts/acp.ts",
     "web": "cd web && python3 -m http.server 8080",
-    "web:check": "tsx scripts/web-check.ts"
+    "web:check": "tsx scripts/web-check.ts",
+    "web:v2": "python3 -m http.server 8080 --bind 127.0.0.1  # open http://127.0.0.1:8080/web/v2/",
+    "web:v2:build": "web/v2/build.sh",
+    "v2:build:test": "cargo build-sbf --tools-version v1.54 --arch v2 --manifest-path programs/private_credit_pool/Cargo.toml",
+    "v2:build:devnet": "cargo build-sbf --tools-version v1.54 --arch v3 --manifest-path programs/private_credit_pool/Cargo.toml --sbf-out-dir target/deploy-v3",
+    "v2:deploy:devnet": "tsx scripts/v2/deploy-loader.ts target/deploy-v3/private_credit_pool.so target/deploy/private_credit_pool-keypair.json"
   },
   "dependencies": {
     "@anchor-lang/core": "1.1.2",
     "@solana/spl-token": "0.4.15",
-    "@solana/web3.js": "1.98.4"
+    "@solana/web3.js": "1.98.4",
+    "tweetnacl": "1.0.3"
   },
   "devDependencies": {
     "@types/node": "24.10.1",
+    "circomlib": "2.0.5",
+    "circomlibjs": "0.1.7",
+    "snarkjs": "0.7.6",
     "tsx": "4.23.15",
     "typescript": "5.9.3"
   }
