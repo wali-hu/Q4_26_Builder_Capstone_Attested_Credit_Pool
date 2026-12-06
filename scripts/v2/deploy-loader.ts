@@ -5,6 +5,9 @@
  * checked only by the cluster, in the final DeployWithMaxDataLen instruction.
  *   npx tsx scripts/v2/deploy-loader.ts <program.so> <program-keypair.json> [payer.json] [rpc]
  *   BUFFER=<pubkey> ... resumes an upload into an existing buffer whose authority is the payer.
+ * If the program already exists, the same upload is followed by an Upgrade (the payer must be the
+ * upgrade authority); when the new ELF is larger, the program data is extended in the same transaction.
+ * Every variant is simulated first and only one that simulates cleanly is sent.
  * Steps: create + InitializeBuffer, Write in 1000-byte chunks (only the chunks that differ, so a
  * rate-limited run can be resumed), read the buffer back and compare byte for byte, then
  * DeployWithMaxDataLen (the buffer's lamports return to the payer).
@@ -18,6 +21,7 @@ import * as fs from "fs";
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const BUFFER_META = 37; // enum tag u32 + Option<authority> (1 + 32)
 const CHUNK = 1000;
+const PROGRAMDATA_META = 45; // enum tag u32 + slot u64 + Option<authority> (1 + 32)
 const load = (f: string) => Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(f, "utf8"))));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -64,8 +68,14 @@ async function main() {
   const bufferKp = Keypair.generate();
   const buffer = { publicKey: resume ?? bufferKp.publicKey };
   const elf = fs.readFileSync(so);
-  if (await c.getAccountInfo(prog.publicKey)) throw new Error(`program ${prog.publicKey} already exists (use an upgrade instead)`);
+  const upgrade = !!(await c.getAccountInfo(prog.publicKey));
   const [programData] = PublicKey.findProgramAddressSync([prog.publicKey.toBuffer()], LOADER);
+  if (upgrade) {
+    const pd = await c.getAccountInfo(programData);
+    const auth = pd!.data[12] === 1 ? new PublicKey(pd!.data.subarray(13, 45)) : null;
+    if (!auth || !auth.equals(payer.publicKey)) throw new Error(`upgrade authority is ${auth?.toBase58() ?? "none"}, not the payer`);
+    console.log(`upgrade: program data holds ${pd!.data.length - PROGRAMDATA_META} bytes`);
+  }
   console.log(`program ${prog.publicKey}\nbuffer  ${buffer.publicKey}\nelf     ${elf.length} bytes, e_flags ${elf.readUInt32LE(48)}`);
   console.log(`payer balance before: ${(await c.getBalance(payer.publicKey)) / 1e9} SOL`);
 
@@ -99,6 +109,8 @@ async function main() {
   if (!Buffer.from(onChain).equals(elf)) throw new Error("buffer content differs from the .so; not deploying");
   console.log("buffer matches the .so byte for byte");
 
+  if (upgrade) return doUpgrade(c, payer, prog.publicKey, programData, buffer.publicKey, elf.length);
+
   const data = Buffer.alloc(12); data.writeUInt32LE(2, 0); data.writeBigUInt64LE(BigInt(elf.length), 4);
   const deploy = new Transaction({ feePayer: payer.publicKey }).add(
     ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }),
@@ -120,6 +132,35 @@ async function main() {
   signers.set(deploy, [payer, prog]);
   console.log("deploy:", (await sendAll(c, [deploy], "deploy"))[0]);
   console.log(`payer balance after: ${(await c.getBalance(payer.publicKey)) / 1e9} SOL`);
+}
+
+/** Upgrade (loader ix 3), with an extension first if the ELF outgrew the program data. */
+async function doUpgrade(c: Connection, payer: Keypair, program: PublicKey, programData: PublicKey, buffer: PublicKey, elfLen: number) {
+  const have = (await c.getAccountInfo(programData))!.data.length - PROGRAMDATA_META;
+  const grow = Math.max(0, elfLen - have);
+  const w = (pubkey: PublicKey, isSigner = false) => ({ pubkey, isSigner, isWritable: true });
+  const r = (pubkey: PublicKey, isSigner = false) => ({ pubkey, isSigner, isWritable: false });
+  const ext = (tag: number, keys: any[]) => { const d = Buffer.alloc(8); d.writeUInt32LE(tag, 0); d.writeUInt32LE(grow, 4); return new TransactionInstruction({ programId: LOADER, data: d, keys }); };
+  const up = new TransactionInstruction({ programId: LOADER, data: Buffer.from([3, 0, 0, 0]), keys: [
+    w(programData), w(program), w(buffer), w(payer.publicKey), r(SYSVAR_RENT_PUBKEY), r(SYSVAR_CLOCK_PUBKEY), r(payer.publicKey, true)] });
+  const variants: [string, TransactionInstruction[]][] = [["upgrade", [up]]];
+  if (grow > 0) {
+    variants.push([`ExtendProgramChecked +${grow} B, upgrade`, [ext(9, [w(programData), w(program), r(payer.publicKey, true), r(SystemProgram.programId), w(payer.publicKey, true)]), up]]);
+    variants.push([`ExtendProgram +${grow} B, upgrade`, [ext(6, [w(programData), w(program), r(SystemProgram.programId), w(payer.publicKey, true)]), up]]);
+  }
+  for (const [name, ixs] of variants) {
+    const t = new Transaction({ feePayer: payer.publicKey }).add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
+    t.recentBlockhash = (await c.getLatestBlockhash()).blockhash;
+    t.sign(payer);
+    const sim = await c.simulateTransaction(t);
+    if (sim.value.err) { console.log(`simulated "${name}": ${JSON.stringify(sim.value.err)} ${(sim.value.logs ?? []).filter((l) => /rror|fail|too small|invalid/i.test(l)).slice(-2).join(" | ")}`); continue; }
+    signers.set(t, [payer]);
+    console.log(`${name}:`, (await sendAll(c, [t], name))[0]);
+    console.log(`payer balance after: ${(await c.getBalance(payer.publicKey)) / 1e9} SOL`);
+    return;
+  }
+  console.log(`no upgrade variant simulated cleanly; buffer ${buffer} left open (close it with solana program close)`);
+  process.exit(1);
 }
 
 main().catch((e) => { console.error("FAIL", e.message ?? e); process.exit(1); });

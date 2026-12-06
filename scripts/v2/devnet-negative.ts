@@ -7,7 +7,7 @@
  */
 import { Keypair, PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
 import nacl from "tweetnacl";
-import { KEYS, actor, ata, attestationIx, clockNow, connect, cuIx, explain, ixDraw, loadState, pdas, zk } from "./lib";
+import { KEYS, actor, ata, attestationIx, clockNow, connect, cuIx, explain, ixDeposit, ixDraw, loadState, pdas, zk } from "./lib";
 
 let failed = 0;
 function check(ok: boolean, what: string, got: string) {
@@ -37,11 +37,11 @@ async function main() {
     const { proof } = await zk.prove(input, ...KEYS.draw);
     return { proof, msg, attC: zk.be32(attC), loanC: zk.be32(input.loanCommitment), amount, recipientUsdc };
   }
-  async function simulate(ixs: TransactionInstruction[]): Promise<{ ok: boolean; why: string; cu?: number }> {
+  async function simulate(ixs: TransactionInstruction[], payer: Keypair = relayer): Promise<{ ok: boolean; why: string; cu?: number }> {
     const tx = new Transaction().add(...ixs);
-    tx.feePayer = relayer.publicKey;
+    tx.feePayer = payer.publicKey;
     tx.recentBlockhash = (await ctx.connection.getLatestBlockhash("confirmed")).blockhash;
-    tx.sign(relayer);
+    tx.sign(payer);
     const r = await ctx.connection.simulateTransaction(tx);
     if (!r.value.err) return { ok: true, why: "ok", cu: r.value.unitsConsumed };
     return { ok: false, why: explain({ message: JSON.stringify(r.value.err) }, r.value.logs ?? []) };
@@ -82,6 +82,16 @@ async function main() {
     r = await simulate(await drawIxs(again));
     check(/AccountAlreadyInUse|already in use/.test(r.why), "attestation commitment already used by sme-1", r.why);
   }
+  // REQ-155 (added 6 Dec): a deposit whose expected shares differ from what the program computes.
+  const inv = actor("investor1");
+  const pl = await ctx.program.account.privatePool.fetch(P.pool);
+  const S = BigInt(pl.totalShares.toString()), V = BigInt(pl.idleUsdc.toString()) + BigInt(pl.totalOutstanding.toString());
+  const amt = 1_000_000n, right = S === 0n ? amt : (amt * S) / V;
+  const sec = zk.newNoteSecret();
+  r = await simulate([await ixDeposit(ctx, P, mint, inv.publicKey, amt, zk.be32(sec.inner), new Uint8Array(0), right)], inv);
+  check(r.ok, `deposit of 1 USDC with the right expected shares (${right}) simulates fine`, r.why);
+  r = await simulate([await ixDeposit(ctx, P, mint, inv.publicKey, amt, zk.be32(sec.inner), new Uint8Array(0), right + 1n)], inv);
+  check(/SharesMoved/.test(r.why), "deposit with expected shares + 1", r.why);
   await zk.terminate();
   console.log(failed ? `${failed} FAILED` : "all refusals as expected");
   process.exit(failed ? 1 : 0);
