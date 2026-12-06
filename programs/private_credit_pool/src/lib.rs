@@ -63,8 +63,9 @@ pub mod private_credit_pool {
         amount: u64,
         inner: [u8; 32],
         encrypted_note: Vec<u8>,
+        expected_shares: u64,
     ) -> Result<()> {
-        instructions::deposit::handler(ctx, amount, inner, encrypted_note)
+        instructions::deposit::handler(ctx, amount, inner, encrypted_note, expected_shares)
     }
 
     /// IX-105 (UC-05). `att_commitment` must equal the one in the signed Ed25519 message; it is

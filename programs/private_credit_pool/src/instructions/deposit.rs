@@ -49,7 +49,8 @@ pub struct Deposit<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-pub fn handler(ctx: Context<Deposit>, amount: u64, inner: [u8; 32], encrypted_note: Vec<u8>) -> Result<()> {
+pub fn handler(ctx: Context<Deposit>, amount: u64, inner: [u8; 32], encrypted_note: Vec<u8>, expected_shares: u64) -> Result<()> {
+    let _ = expected_shares; // REQ-155: not checked yet
     require!(amount > 0, PrivatePoolError::ZeroAmount); // REQ-114
     require_field(&inner)?; // REQ-115
     require!(encrypted_note.len() <= MAX_NOTE_LEN, PrivatePoolError::NoteTooLarge); // REQ-116

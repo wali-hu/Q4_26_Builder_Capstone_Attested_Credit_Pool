@@ -132,3 +132,41 @@ fn req_118_mint_and_vault_bound_to_pool() {
     let ix = w.ix_deposit(&p, Who::Inv, u(10), secret("i", 3), vec![]);
     w.send_ix(ix, Who::Inv).expect("own mint and vault");
 }
+
+#[test]
+fn req_155_expected_shares_must_match() {
+    let mut w = World::new();
+    let (p, _) = pool_s1000_v1100(&mut w);
+    let inner = h(&[secret("n", 955), secret("r", 955)]);
+    let snap = |w: &World| {
+        let s = w.pool_state(&p);
+        (s.total_shares, s.idle_usdc, w.tree_state(&p).next_index, w.vault_bal(&p), w.usdc_of(Who::Inv2))
+    };
+
+    // Must fail: 499 or 501 expected where the program computes 500; nothing changes.
+    for bad in [u(499), u(501)] {
+        let before = snap(&w);
+        let ix = w.ix_deposit_full(&p, Who::Inv2, u(550), inner, vec![], p.mint, p.vault, bad);
+        assert_err(w.send_ix(ix, Who::Inv2), 6034);
+        assert_eq!(snap(&w), before, "a refused deposit changes nothing");
+    }
+
+    // Must succeed: S 1,000, V 1,100, 550 with expected 500 -> 500 shares, leaf H(500, inner).
+    let s0 = w.pool_state(&p).total_shares;
+    let ix = w.ix_deposit_full(&p, Who::Inv2, u(550), inner, vec![], p.mint, p.vault, u(500));
+    let out = w.send_ix(ix, Who::Inv2).unwrap();
+    assert_eq!(w.pool_state(&p).total_shares - s0, u(500));
+    let ev = events::<NoteCreated>(&out.logs);
+    assert_eq!(ev[0].commitment, h(&[fe(u(500)), inner]));
+
+    // Must fail: the client read the pool, then a repay with interest landed before its deposit.
+    let a = w.drawn(&p, &DrawSpec { amount: u(100), collateral: u(10_000), ..Default::default() });
+    let stale = w.expected_shares(&p, u(550));
+    w.repay(&p, &a.loan_commitment, Who::Inv, u(110)).unwrap();
+    assert_ne!(w.expected_shares(&p, u(550)), stale, "the repay moved the share price");
+    let before = snap(&w);
+    let inner2 = h(&[secret("n", 956), secret("r", 956)]);
+    let ix = w.ix_deposit_full(&p, Who::Inv2, u(550), inner2, vec![], p.mint, p.vault, stale);
+    assert_err(w.send_ix(ix, Who::Inv2), 6034);
+    assert_eq!(snap(&w), before);
+}

@@ -71,4 +71,6 @@ pub enum PrivatePoolError {
     MathOverflow, // 6032
     #[msg("Signer has no auditor grant for this pool")]
     NotAuditor, // 6033
+    #[msg("The pool changed: the deposit would get other shares than expected")]
+    SharesMoved, // 6034
 }

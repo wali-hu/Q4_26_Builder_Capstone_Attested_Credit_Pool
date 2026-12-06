@@ -672,6 +672,28 @@ impl World {
         mint: Pubkey,
         vault: Pubkey,
     ) -> Instruction {
+        let expected = self.expected_shares(p, amount);
+        self.ix_deposit_full(p, who, amount, inner, note, mint, vault, expected)
+    }
+    /// Shares the program will compute for `amount` now (REQ-112/113 formula); what a client puts in
+    /// `expected_shares` (REQ-155). 0 when the pool has shares but no value (REQ-114 refuses that first).
+    pub fn expected_shares(&self, p: &PoolRef, amount: u64) -> u64 {
+        let s = self.pool_state(p);
+        let v = s.idle_usdc as u128 + s.total_outstanding as u128;
+        if s.total_shares == 0 { amount } else if v == 0 { 0 } else { ((amount as u128 * s.total_shares as u128) / v) as u64 }
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn ix_deposit_full(
+        &self,
+        p: &PoolRef,
+        who: Who,
+        amount: u64,
+        inner: [u8; 32],
+        note: Vec<u8>,
+        mint: Pubkey,
+        vault: Pubkey,
+        expected_shares: u64,
+    ) -> Instruction {
         Instruction {
             program_id: self.pid,
             accounts: private_credit_pool::accounts::Deposit {
@@ -684,7 +706,7 @@ impl World {
                 token_program: anchor_spl::token::ID,
             }
             .to_account_metas(None),
-            data: private_credit_pool::instruction::Deposit { amount, inner, encrypted_note: note }.data(),
+            data: private_credit_pool::instruction::Deposit { amount, inner, encrypted_note: note, expected_shares }.data(),
         }
     }
 

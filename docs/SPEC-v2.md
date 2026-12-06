@@ -192,7 +192,7 @@ change_commitment, relayer_fee, encrypted_change_note)`.
 | 6007 | NotAdmin | 6019 | UnknownRoot | 6031 | InsufficientShares |
 | 6008 | NotRelayer | 6020 | LoanNotDrawn | 6032 | MathOverflow |
 | 6009 | KycRootNotSet | 6021 | RepayTooLow | 6033 | NotAuditor |
-| 6010 | AttestorNotSet | 6022 | NotYetDue | | |
+| 6010 | AttestorNotSet | 6022 | NotYetDue | 6034 | SharesMoved |
 | 6011 | InvalidFieldElement | 6023 | MissingEd25519 | | |
 
 ---
@@ -282,6 +282,14 @@ change_commitment, relayer_fee, encrypted_change_note)`.
 **REQ-118** Mint and vault bound to the pool.
 - Must succeed: M and Q1's vault.
 - Must fail: another mint -> 6027 WrongMint; Q2's vault -> 6026 WrongPool.
+
+**REQ-155** The depositor states the shares it expects (`expected_shares`); the program refuses a deposit whose
+computed shares differ, because the note the client keeps commits to that number. (Added 6 Dec 2026 after the
+independent review, approved 6 Dec.) Checked after REQ-114's refusals.
+- Must succeed: S 1,000, V 1,100, deposit 550 with `expected_shares` 500 -> 500 shares, leaf = `H(500, inner)`.
+- Must fail: the same deposit with `expected_shares` 499 or 501 -> 6034 SharesMoved; a repay that lands after the
+  client read the pool (expected computed from the old S and V) -> 6034. Nothing changes on a refusal (S, idle,
+  vault, tree, investor balance).
 
 ### UC-05 Draw a private loan (IX-105 draw_loan, IX-106 post_loan_note)
 
@@ -531,8 +539,8 @@ the demo.
 
 ## 8. Counts
 
-49 program and rule requirements (REQ-101 to REQ-154), 10 circuit requirements (REQ-160 to REQ-169), 6 privacy
-requirements (REQ-170 to REQ-175): 65 in total. Adversarial and CU tests come on top.
+50 program and rule requirements (REQ-101 to REQ-155), 10 circuit requirements (REQ-160 to REQ-169), 6 privacy
+requirements (REQ-170 to REQ-175): 66 in total (REQ-155 added 6 Dec). Adversarial and CU tests come on top.
 
 ## 9. Decisions (approved 3 Dec 2026)
 
@@ -545,6 +553,22 @@ requirements (REQ-170 to REQ-175): 65 in total. Adversarial and CU tests come on
 That is wrong: a draw moves USDC from idle to outstanding (V unchanged), and a repay adds `amount` to idle but
 removes `principal` from outstanding, so V grows only by the interest (v1 REQ-43 had "fees received" for the same
 reason). The test checks the corrected identity, which is stricter, not weaker.
+
+**Erratum E2 (6 Dec 2026, approved 6 Dec), from the independent review.** No test changes.
+1. Section 2.2: `NoteTree.root_index` is a `u32` (the code and the client read 4 bytes), not a `u8`.
+2. Privacy, what this design does not hide: once a loan is repaid, `repaid_amount - principal` is public, so with
+   the flat-rate model the rate can be computed; the attestor can follow the loan its attestation was used for
+   (`AttestationRecord.loan_commitment`), so it learns that loan's amount, payout address and repay; a deposit's
+   share count can be computed from public data and each withdraw shows its share count, so a withdraw of a
+   note's exact share count (or timing) can link it to its deposit. REQ-170 to REQ-175 test the absence of
+   identifiers in accounts and logs, not these linkages.
+3. REQ-174: an event counts only if the program wrote it inside its own invoke frame (another program can log
+   look-alike bytes in a transaction that lists the pool), and the `NoteCreated` leaves must rebuild the tree's
+   current on-chain root with `next_index` leaves.
+4. Interest model (section 1, "the auditor checks the interest"): flat rate per loan term; the auditor flags a
+   repaid loan with `repaid_amount < principal + principal * rateBps / 10000`.
+5. REQ-169: changing one witness wire by +1 is a heuristic for under-constrained signals, not a proof that every
+   signal is uniquely determined.
 
 **Interface note (no rule change).** `draw_loan` also takes `att_commitment` as an argument, because it is a seed
 of the attestation record; the program refuses it unless it equals the commitment in the signed message.
