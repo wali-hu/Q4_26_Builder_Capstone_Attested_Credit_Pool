@@ -120,14 +120,16 @@ export function makeClient(web3, idl, connection) {
 
   /**
    * Deposit: a fresh note secret, the note encrypted to the pool's viewing key, the instruction.
-   * Returns { tx, note } — the caller must keep `note` (it is the only way to withdraw).
+   * Returns { tx, note }: the caller must keep `note` (it is the only way to withdraw).
    */
   async function depositTx(wallet, s, amount, label = "deposit") {
     await zk.initPoseidon();
     const sec = zk.newNoteSecret();
     const shares = sharesFor(s, amount);
     const enc = encrypt(s.viewingPub, { kind: "investor", shares: shares.toString(), inner: toHex(zk.be32(sec.inner)), nullifierHash: toHex(zk.be32(sec.nullifierHash)), label });
-    const data = Uint8Array.from([...disc("instructions", "deposit"), ...u64le(amount), ...zk.be32(sec.inner), ...u32le(enc.length), ...enc]);
+    // expected_shares last (REQ-155): if the pool moves before this runs, the program refuses it instead of
+    // inserting a leaf this note does not match.
+    const data = Uint8Array.from([...disc("instructions", "deposit"), ...u64le(amount), ...zk.be32(sec.inner), ...u32le(enc.length), ...enc, ...u64le(shares)]);
     const keys = [
       [wallet, true, false], [s.pool, false, true], [s.tree, false, true], [s.mint, false, false],
       [s.vault, false, true], [ata(s.mint, wallet), false, true], [new PublicKey(TOKEN), false, false],

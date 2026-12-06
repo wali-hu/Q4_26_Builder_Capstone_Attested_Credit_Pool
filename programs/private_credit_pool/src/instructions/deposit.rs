@@ -50,7 +50,6 @@ pub struct Deposit<'info> {
 }
 
 pub fn handler(ctx: Context<Deposit>, amount: u64, inner: [u8; 32], encrypted_note: Vec<u8>, expected_shares: u64) -> Result<()> {
-    let _ = expected_shares; // REQ-155: not checked yet
     require!(amount > 0, PrivatePoolError::ZeroAmount); // REQ-114
     require_field(&inner)?; // REQ-115
     require!(encrypted_note.len() <= MAX_NOTE_LEN, PrivatePoolError::NoteTooLarge); // REQ-116
@@ -66,6 +65,8 @@ pub fn handler(ctx: Context<Deposit>, amount: u64, inner: [u8; 32], encrypted_no
         mul_div_floor(amount, supply, value)? // REQ-113: rounds against the depositor
     };
     require!(shares > 0, PrivatePoolError::ZeroShares);
+    // REQ-155: the client's note commits to the shares it predicted; refuse if the pool moved since.
+    require!(shares == expected_shares, PrivatePoolError::SharesMoved);
 
     // commitment = H(shares, inner); inner = H(n, r) was made in the browser.
     let commitment = poseidon(&[&fe_u64(shares), &inner])?;

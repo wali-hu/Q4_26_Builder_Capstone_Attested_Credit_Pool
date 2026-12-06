@@ -171,15 +171,21 @@ $("deposit").onclick = () => run("deposit", async () => {
   const signed = await provider.signTransaction(tx);
   // Keep the note secret before anything is sent, so a crash after sending cannot lose it.
   saveNotes([...notes(), { ...note, pending: true }]);
-  const sig = await connection.sendRawTransaction(signed.serialize());
+  let sig;
+  try { sig = await connection.sendRawTransaction(signed.serialize()); }
+  catch (e) {
+    // Refused in preflight simulation: nothing landed, so the pending note can go.
+    if (/simulation failed/i.test(String(e.message))) saveNotes(notes().filter((n) => n.commitment !== note.commitment));
+    if (/0x1792|SharesMoved/.test(String(e.message) + JSON.stringify(e.logs ?? ""))) throw new Error("the pool changed while you signed (another deposit, repay or withdraw); nothing was taken, try again");
+    throw e;
+  }
   await connection.confirmTransaction(sig, "confirmed");
-  // The program computes the shares when the deposit runs. If the pool moved since the prediction, the
-  // on-chain commitment differs from this note: say so instead of keeping a note that cannot be spent.
+  // The program refuses the deposit if the pool moved since the prediction (REQ-155, SharesMoved), so a
+  // landed deposit always matches this note. Still compare with the leaf, as a check of the page itself.
   const mine = (await acp.events(pool.pool)).find((e) => e.signature === sig && e.name === "NoteCreated");
-  const onChain = mine ? BigInt(toHex(mine.commitment)) : null;
-  const ok = onChain !== null && onChain === BigInt(note.commitment);
+  const ok = !!mine && BigInt(toHex(mine.commitment)) === BigInt(note.commitment);
   saveNotes(notes().map((n) => (n.commitment === note.commitment ? { ...n, pending: !ok } : n)));
-  if (!ok) throw new Error(`deposit landed (${sig}) but the pool moved before it ran, so its shares differ from the prediction; keep the downloaded notes and contact the fund`);
+  if (!ok) throw new Error(`deposit ${sig} landed but its leaf is not this note's commitment; keep the downloaded notes`);
   log(`deposited ${fmt(amount)} USDC, note kept in this browser:`, "ok", sig);
 });
 $("withdraw").onclick = () => run("withdraw", async () => {

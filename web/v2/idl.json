@@ -291,6 +291,10 @@
         {
           "name": "encrypted_note",
           "type": "bytes"
+        },
+        {
+          "name": "expected_shares",
+          "type": "u64"
         }
       ]
     },
@@ -1523,6 +1527,11 @@
       "code": 6033,
       "name": "NotAuditor",
       "msg": "Signer has no auditor grant for this pool"
+    },
+    {
+      "code": 6034,
+      "name": "SharesMoved",
+      "msg": "The pool changed: the deposit would get other shares than expected"
     }
   ],
   "types": [

@@ -79,9 +79,12 @@ async function main() {
   for (const [n, amount, label] of [["investor1", 1_000n, "inv-1"], ["investor2", 500n, "inv-2"]] as const) {
     if (s.notes.find((x) => x.label === label)) continue;
     const sec = zk.newNoteSecret();
-    const shares = amount * USDC; // first deposits into an empty pool are 1:1; the e2e checks it below
+    // Shares from the pool state now (REQ-112/113); the program refuses the deposit if they differ (REQ-155).
+    const pl = await ctx.program.account.privatePool.fetch(P.pool);
+    const S = BigInt(pl.totalShares.toString()), V = BigInt(pl.idleUsdc.toString()) + BigInt(pl.totalOutstanding.toString());
+    const shares = S === 0n ? amount * USDC : (amount * USDC * S) / V;
     const note = encrypt(vp, { kind: "investor", shares: shares.toString(), inner: toHex(zk.be32(sec.inner)), nullifierHash: toHex(zk.be32(sec.nullifierHash)), label });
-    const ix = await ixDeposit(ctx, P, mint, A[n].publicKey, amount * USDC, zk.be32(sec.inner), note);
+    const ix = await ixDeposit(ctx, P, mint, A[n].publicKey, amount * USDC, zk.be32(sec.inner), note, shares);
     const out = await send(ctx, `${n} deposits ${amount} USDC (encrypted note ${note.length} bytes)`, [ix], [A[n]]);
     step(`deposit ${label}`, out, { visible: `${n} wallet, ${amount} USDC, commitment` });
     s.notes.push({ label, pool: P.pool.toBase58(), shares: shares.toString(), n: sec.n.toString(), r: sec.r.toString(), inner: sec.inner.toString(), commitment: zk.noteCommitment(shares, sec.inner).toString() });

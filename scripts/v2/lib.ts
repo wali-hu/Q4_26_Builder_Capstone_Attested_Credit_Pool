@@ -152,8 +152,9 @@ export type Proof = { a: Uint8Array; b: Uint8Array; c: Uint8Array };
 const proofArg = (p: Proof) => ({ a: arr(p.a), b: arr(p.b), c: arr(p.c) });
 export const cuIx = (units: number) => ComputeBudgetProgram.setComputeUnitLimit({ units });
 
-export function ixDeposit(ctx: Ctx, P: Pdas, mint: PublicKey, investor: PublicKey, amount: bigint, inner: Uint8Array, note: Uint8Array) {
-  return ctx.program.methods.deposit(new BN(amount.toString()), arr(inner), Buffer.from(note)).accountsPartial({
+/** `expectedShares`: the shares the note commits to (REQ-155); the program refuses the deposit if it computes others. */
+export function ixDeposit(ctx: Ctx, P: Pdas, mint: PublicKey, investor: PublicKey, amount: bigint, inner: Uint8Array, note: Uint8Array, expectedShares: bigint) {
+  return ctx.program.methods.deposit(new BN(amount.toString()), arr(inner), Buffer.from(note), new BN(expectedShares.toString())).accountsPartial({
     investor, pool: P.pool, tree: P.tree, usdcMint: mint, vault: P.vault, investorUsdc: ata(mint, investor), tokenProgram: TOKEN_PROGRAM_ID,
   }).instruction();
 }

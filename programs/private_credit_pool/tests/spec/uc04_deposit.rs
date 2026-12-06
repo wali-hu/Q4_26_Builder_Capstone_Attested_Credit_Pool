@@ -160,7 +160,7 @@ fn req_155_expected_shares_must_match() {
     assert_eq!(ev[0].commitment, h(&[fe(u(500)), inner]));
 
     // Must fail: the client read the pool, then a repay with interest landed before its deposit.
-    let a = w.drawn(&p, &DrawSpec { amount: u(100), collateral: u(10_000), ..Default::default() });
+    let a = w.drawn(&p, &DrawSpec { amount: u(100), collateral: u(10_000), salt: 155, ..Default::default() });
     let stale = w.expected_shares(&p, u(550));
     w.repay(&p, &a.loan_commitment, Who::Inv, u(110)).unwrap();
     assert_ne!(w.expected_shares(&p, u(550)), stale, "the repay moved the share price");

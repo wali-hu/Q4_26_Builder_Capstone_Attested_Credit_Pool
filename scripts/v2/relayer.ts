@@ -137,6 +137,10 @@ export function serve(rel: Relayer, port: number, viewingSecret: Uint8Array) {
       reply(400, { error: String(e.message ?? e) });
     }
   });
+  // A client keeps the socket of its /info call while it proves (about 5 s); Node's default 5 s keep-alive
+  // closed it under the next request (ECONNRESET). Keep idle sockets longer than any proof takes.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
   server.listen(port, "127.0.0.1", () => console.log(`relayer ${rel.key.publicKey.toBase58()} on http://127.0.0.1:${port}`));
 }
 
