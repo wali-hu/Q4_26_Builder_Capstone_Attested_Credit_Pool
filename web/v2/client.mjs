@@ -24,7 +24,34 @@ export function fmt(x) {
 export function parseUsdc(s) {
   const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(String(s).trim());
   if (!m) throw new Error(`not an amount: ${s}`);
-  return BigInt(m[1]) * USDC + BigInt((m[2] ?? "").padEnd(6, "0"));
+  const v = BigInt(m[1]) * USDC + BigInt((m[2] ?? "").padEnd(6, "0"));
+  // Amounts go on-chain as u64: a larger value would wrap silently in the little-endian encoding.
+  if (v > 0xffffffffffffffffn) throw new Error(`amount too large: ${s}`);
+  return v;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const RATE_LIMIT_MSG = "the RPC is rate limiting (HTTP 429); set a dedicated RPC under Advanced (relayer, fee limit, RPC)";
+const isRate = (e) => /\b429\b|too many requests/i.test(String(e?.message ?? e));
+const isNet = (e) => /fetch failed|failed to fetch|networkerror|load failed|ECONNRESET|ECONNREFUSED|socket hang up|other side closed/i.test(String(e?.message ?? e) + String(e?.cause?.message ?? ""));
+
+/**
+ * One RPC read, retried on HTTP 429 or a network error (REQ-181): waits 1 s, doubling up to 8 s, for
+ * at most `budgetMs` in all, then throws one readable error. Any other error is thrown at once.
+ */
+export async function rpcRetry(f, what = "read", budgetMs = 45_000, onRate) {
+  let waited = 0, delay = 1000, rate = false;
+  for (;;) {
+    try { return await f(); }
+    catch (e) {
+      if (!isRate(e) && !isNet(e)) throw e;
+      if (isRate(e)) { rate = true; onRate?.(); }
+      if (waited >= budgetMs) throw new Error(rate ? RATE_LIMIT_MSG : `the RPC does not answer (${what}); check the RPC address`);
+      await sleep(delay);
+      waited += delay;
+      delay = Math.min(delay * 2, 8000);
+    }
+  }
 }
 
 export function makeClient(web3, idl, connection) {
@@ -38,7 +65,7 @@ export function makeClient(web3, idl, connection) {
   /** PrivatePool by byte offset (state.rs order, after the 8-byte discriminator). */
   async function loadPool(poolAddr) {
     const pool = new PublicKey(poolAddr);
-    const acc = await connection.getAccountInfo(pool, "confirmed");
+    const acc = await rpcRetry(() => connection.getAccountInfo(pool, "confirmed"), "pool account");
     if (!acc || !acc.owner.equals(programId)) throw new Error("not a private pool of this program");
     const d = acc.data;
     const pk = (o) => new PublicKey(d.slice(o, o + 32));
@@ -55,34 +82,54 @@ export function makeClient(web3, idl, connection) {
   }
 
   /** Program events of every transaction that touched the pool, oldest first. Only lines our program
-   *  wrote itself count (zk/client/logs.mjs); every page of signatures is read. */
-  async function events(pool) {
+   *  wrote itself count (zk/client/logs.mjs); every page of signatures is read. Each read is retried on
+   *  a rate limit; the list is complete or the call throws (never a partial list, REQ-181).
+   *  `onProgress(done, total)` is called after each transaction. */
+  async function events(pool, onProgress) {
     const sigs = [];
     for (let before; ;) {
-      const page = await connection.getSignaturesForAddress(pool, { before, limit: 1000 }, "confirmed");
+      const page = await rpcRetry(() => connection.getSignaturesForAddress(pool, { before, limit: 1000 }, "confirmed"), "signatures");
       sigs.push(...page.filter((x) => !x.err));
       if (page.length < 1000) break;
       before = page[page.length - 1].signature;
     }
     sigs.reverse();
+    // Pacing: as fast as the RPC allows until its first 429, then one getTransaction a second (the
+    // public devnet limit is per 10 s), so a long history loads at a steady rate instead of in bursts.
+    const pace = { gapMs: 0 };
+    const out = [];
+    for (const [i, { signature, blockTime }] of sigs.entries()) {
+      if (i && pace.gapMs) await sleep(pace.gapMs);
+      out.push(...(await txEvents(pool, signature, blockTime, pace)));
+      onProgress?.(i + 1, sigs.length);
+    }
+    return out;
+  }
+
+  /** Program events of one transaction for `pool`. The transaction must exist: a missing one is read
+   *  again a few times, then the call throws (an RPC without full history cannot rebuild the tree). */
+  async function txEvents(pool, signature, blockTime, pace) {
+    let tx = null;
+    for (let k = 0; k < 5 && !tx; k++) {
+      if (k) await sleep(1000);
+      tx = await rpcRetry(() => connection.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }), "transaction", 45_000, () => { if (pace) pace.gapMs = 1000; });
+    }
+    if (!tx) throw new Error(`the RPC has no record of transaction ${signature.slice(0, 12)}... (it may not keep the full history); use an RPC with full history`);
     const names = Object.fromEntries(idl.events.map((e) => [toHex(Uint8Array.from(e.discriminator)), e.name]));
     const out = [];
-    for (const { signature, blockTime } of sigs) {
-      const tx = await connection.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
-      for (const data of programDataLines(tx?.meta?.logMessages ?? [], programId.toBase58())) {
-        const b = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-        const name = names[toHex(b.slice(0, 8))];
-        if (!name) continue;
-        const ev = decodeEvent(name, b);
-        if (ev.pool.equals(pool)) out.push({ name, signature, blockTime, ...ev });
-      }
+    for (const data of programDataLines(tx.meta?.logMessages ?? [], programId.toBase58())) {
+      const b = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      const name = names[toHex(b.slice(0, 8))];
+      if (!name) continue;
+      const ev = decodeEvent(name, b);
+      if (ev.pool.equals(pool)) out.push({ name, signature, blockTime: blockTime ?? tx.blockTime, ...ev });
     }
     return out;
   }
 
   /** The tree's on-chain state: next leaf index and the 30 known roots (NoteTree, zero-copy layout). */
   async function loadTree(s) {
-    const d = (await connection.getAccountInfo(s.tree, "confirmed")).data;
+    const d = (await rpcRetry(() => connection.getAccountInfo(s.tree, "confirmed"), "tree account")).data;
     const nextIndex = Number(le(d, 40, 4)), rootIndex = Number(le(d, 44, 4));
     const roots = [];
     for (let i = 0; i < 30; i++) roots.push(zk.fromBe(d.slice(688 + 32 * i, 720 + 32 * i)));
@@ -186,5 +233,5 @@ export function makeClient(web3, idl, connection) {
     };
   }
 
-  return { programId, ata, loadPool, loadTree, events, leavesOf, sharesFor, depositTx, withdrawRequest, drawRequest };
+  return { programId, ata, loadPool, loadTree, events, txEvents, leavesOf, sharesFor, depositTx, withdrawRequest, drawRequest };
 }
