@@ -158,3 +158,9 @@ Spike program `programs/zk_probe` (never deployed) + `zk/probe/probe.circom` (6 
 - Node `http` server: default `keepAliveTimeout` is 5 s. A client that reuses a keep-alive socket after a longer
   pause (here a ~5 s Groth16 proof between `/info` and `/withdraw`) can hit ECONNRESET. Seen in 2 of 3 web-check
   runs; with `keepAliveTimeout = 65_000` and `headersTimeout = 66_000`, 3 of 3 runs passed.
+- Playwright's Chromium 1140 on this WSL (Ubuntu noble) needs `libnss3`, `libnspr4` and `libasound.so.2`.
+  Without sudo, `apt-get download libasound2t64=1.2.11-1build2` + `dpkg-deb -x` + `LD_LIBRARY_PATH` is enough
+  for `--headless=new`. (The noble-updates build 1.2.11-1ubuntu0.5 gave 404 from a stale apt index.)
+- web/v2/index.html: `run()` awaits the action, whose last step logs the success line, and only then
+  `refresh()`. So the success line shows before `evs` and `pool` are fresh; a script (or a fast user) must wait
+  for the new transaction in the events table before the next action.

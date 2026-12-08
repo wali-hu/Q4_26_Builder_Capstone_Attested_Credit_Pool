@@ -127,6 +127,7 @@ node --test --test-concurrency=1 zk/test/*.test.mjs            # 13 circuit + 4 
 | event authenticity (`zk/test/logs.test.mjs`, added after review) | 4 passed |
 | full flow on devnet (`scripts/v2/e2e.ts`), first binary and upgraded binary | all steps finalized, audit ok (both runs) |
 | browser bundle run in Node (`scripts/v2/web-check.ts`, local validator), incl. 6 relayer and client refusals | 14/14 |
+| the page in headless Chromium (`scripts/v2/browser-check.ts`, local validator, test wallet object): deposit, withdraw with its confirm dialog, draw, payout keys downloaded | 6/6, 3 runs |
 | refusals simulated against the deployed v3 binary (`scripts/v2/devnet-negative.ts`), incl. 2 for REQ-155 | 9/9 |
 
 The spec tests were written before the code, from [docs/SPEC-v2.md](docs/SPEC-v2.md), and never edited to make code
@@ -145,6 +146,10 @@ npm run web:v2                                      # http://127.0.0.1:8080/web/
 The web page (`web/v2/index.html`) makes the proofs in the browser: deposit with a wallet (notes kept in the
 browser), withdraw through the relayer, and a borrower draw from a KYC credential (`scripts/v2/kyc.ts`) and an
 attestation (`scripts/v2/attest.ts`).
+
+`scripts/v2/browser-check.ts` drives that page in a real headless Chromium against a local validator. It injects
+a test wallet object signed by a local demo key, so it checks the page, the in-browser proofs and the relayer,
+but not a wallet extension: a click-through with Phantom on devnet is still a manual step.
 
 ## Known limitations (v2)
 
