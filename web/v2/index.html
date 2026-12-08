@@ -3,228 +3,806 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Private Credit Pool (devnet)</title>
+<title>Private Credit Pool</title>
+<script>
+  // REQ-180: the saved theme is applied before the first paint (no flash). "system" follows the OS.
+  (() => {
+    let t = "dark";
+    try { t = localStorage.getItem("pcp-theme") || "dark"; } catch (e) {}
+    const dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  })();
+</script>
 <style>
-  :root { --ink:#1b1f24; --muted:#5d6670; --line:#e3e6ea; --bg:#f7f8fa; --card:#fff; --accent:#3557d4;
-          --green:#1f8a4c; --red:#c23b3b; --amber:#a86b00; --violet:#7a3fb8; }
+  :root, [data-theme="light"] {
+    /* Every colour of the page is here, in the two theme blocks (REQ-180). Each text colour is at least
+       4.5:1 on bg, surface and surface2, and btn-text on btn. */
+    --bg:#f5f4fa; --surface:#ffffff; --surface2:#f0eef8; --line:#e2dff0; --text:#1b1828; --muted:#5d5873;
+    --accent:#5a3dd1; --accent-soft:#ece8ff; --btn:#5a3dd1; --btn-text:#ffffff; --ok:#167a4f; --ok-soft:#e3f5ec;
+    --err:#c0303d; --err-soft:#fdeaec; --warn:#8a5a00; --warn-soft:#fdf3dc; --hidden:#5a3dd1; --on-mark:#ffffff;
+    --mark:linear-gradient(135deg,#8b6cff,#5a3dd1 60%,#3a2399); --mark-shadow:0 4px 14px rgba(90,61,209,.30);
+    --avatar:conic-gradient(from 90deg,#8b6cff,#5a3dd1,#167a4f,#8b6cff);
+    --shadow:0 1px 2px rgba(27,24,40,.06), 0 8px 24px rgba(27,24,40,.06); --glow:transparent;
+  }
+  html { color-scheme:light dark; }
+  [data-theme="dark"] {
+    --bg:#0e0c15; --surface:#16131f; --surface2:#1e1a2b; --line:#2a2540; --text:#efecf7; --muted:#a59ebd;
+    --accent:#a493ff; --accent-soft:#251f3d; --btn:#6e4ff0; --btn-text:#ffffff; --ok:#4fd69c; --ok-soft:#14291f;
+    --err:#ff7a85; --err-soft:#2e1519; --warn:#f2c15b; --warn-soft:#2b2312; --hidden:#a493ff; --on-mark:#ffffff;
+    --mark:linear-gradient(135deg,#8b6cff,#5a3dd1 60%,#3a2399); --mark-shadow:0 4px 14px rgba(110,79,240,.35);
+    --avatar:conic-gradient(from 90deg,#a493ff,#6e4ff0,#4fd69c,#a493ff);
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.35); --glow:rgba(110,79,240,.18);
+  }
   * { box-sizing:border-box; }
-  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
-  header { display:flex; align-items:center; gap:12px; padding:14px 24px; background:var(--card); border-bottom:1px solid var(--line); }
-  header h1 { font-size:18px; margin:0; } header .grow { flex:1; }
-  .tag { font-size:12px; padding:2px 8px; border-radius:99px; background:#eef1fb; color:var(--accent); }
-  main { max-width:1020px; margin:0 auto; padding:20px 24px 40px; display:grid; gap:16px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
-  .card h2 { font-size:14px; margin:0 0 12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
-  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
-  input, textarea, select { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; min-width:0; }
-  textarea { width:100%; font:12px ui-monospace,monospace; height:90px; }
-  input.wide { flex:1; font-family:ui-monospace,monospace; font-size:13px; }
-  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
-  button.ghost { background:#fff; color:var(--accent); } button:disabled { opacity:.45; cursor:not-allowed; }
-  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
-  .tile { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
-  .tile .k { font-size:12px; color:var(--muted); } .tile .v { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; }
-  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
-  table { width:100%; border-collapse:collapse; font-size:13px; } th, td { text-align:left; padding:6px; border-bottom:1px solid var(--line); }
-  th { color:var(--muted); font-size:12px; } code { font-size:12px; }
-  .hidden { color:var(--violet); } .meta { color:var(--muted); font-size:13px; }
-  #log div { font-size:13px; padding:3px 0; } .ok { color:var(--green); } .err { color:var(--red); } .busy { color:var(--amber); }
+  [hidden] { display:none !important; }
+  body { margin:0; font:15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--text);
+         background:radial-gradient(900px 420px at 15% -10%, var(--glow), transparent 70%), var(--bg); min-height:100vh; }
+  .mono, code { font-family:ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size:13px; }
+  .muted { color:var(--muted); } .small { font-size:13px; } .strong { color:var(--text); font-weight:600; }
+  a { color:var(--accent); }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+
+  /* top bar */
+  .top { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding:12px 24px;
+         background:color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:17px; letter-spacing:-.01em; }
+  .mark { width:30px; height:30px; border-radius:10px; background:var(--mark); color:var(--on-mark); display:grid; place-items:center; box-shadow:var(--mark-shadow); }
+  .pill { font-size:12px; font-weight:600; padding:3px 10px; border-radius:99px; background:var(--accent-soft); color:var(--accent); white-space:nowrap; }
+  .grow { flex:1; }
+  .seg { display:inline-flex; padding:3px; gap:2px; border-radius:12px; background:var(--surface2); border:1px solid var(--line); }
+  .seg button { all:unset; cursor:pointer; padding:6px 10px; border-radius:9px; font-size:13px; color:var(--muted); display:flex; gap:6px; align-items:center; }
+  .seg button[aria-pressed="true"] { background:var(--surface); color:var(--text); box-shadow:var(--shadow); }
+  .seg button:focus-visible, .btn:focus-visible, .tab:focus-visible, .note:focus-visible, .link:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .wallet { display:flex; align-items:center; gap:10px; padding:5px 6px 5px 12px; border-radius:14px; background:var(--surface); border:1px solid var(--line); min-width:0; }
+  .wallet .bal { font-size:12px; color:var(--muted); line-height:1.25; text-align:right; white-space:nowrap; }
+  .avatar { width:24px; height:24px; flex:none; border-radius:50%; background:var(--avatar); }
+  .link { all:unset; cursor:pointer; font-size:12px; font-weight:600; color:var(--accent); padding:4px 6px; border-radius:8px; }
+
+  /* layout */
+  main { max-width:1120px; margin:0 auto; padding:24px; display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:20px; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:20px; box-shadow:var(--shadow); min-width:0; }
+  h2 { margin:0 0 4px; font-size:16px; letter-spacing:-.01em; } .sub { margin:0 0 16px; }
+  .stack { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; align-content:start; min-width:0; }
+  .full { grid-column:1 / -1; }
+
+  /* steps (REQ-182) */
+  .steps { display:flex; gap:8px; }
+  .step { flex:1; display:flex; align-items:center; gap:10px; padding:12px 14px; border-radius:14px; background:var(--surface); border:1px solid var(--line); min-width:0; }
+  .step .n { width:26px; height:26px; flex:none; border-radius:50%; display:grid; place-items:center; font-size:13px; font-weight:700; background:var(--surface2); color:var(--muted); }
+  .step.done .n { background:var(--ok-soft); color:var(--ok); } .step.now { border-color:var(--accent); }
+  .step.now .n { background:var(--btn); color:var(--btn-text); }
+  .step b { display:block; font-size:14px; } .step span { font-size:12px; color:var(--muted); }
+
+  /* form controls */
+  .lbl { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; font-size:13px; color:var(--muted); margin:0 0 6px; font-weight:500; }
+  .field { display:flex; align-items:center; gap:8px; background:var(--surface2); border:1px solid var(--line); border-radius:12px; padding:0 12px; min-width:0; }
+  .field:focus-within { border-color:var(--accent); }
+  .field input, .field select { all:unset; flex:1; min-width:0; padding:11px 0; font-size:15px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .field input.mono { font-size:13px; }
+  .field select option { background:var(--surface); color:var(--text); }
+  .field .unit { font-size:13px; color:var(--muted); font-weight:600; white-space:nowrap; }
+  textarea { width:100%; min-height:84px; resize:vertical; background:var(--surface2); color:var(--text); border:1px solid var(--line);
+             border-radius:12px; padding:10px 12px; font:12.5px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  textarea:focus { outline:none; border-color:var(--accent); }
+  .row { display:grid; gap:12px; min-width:0; } .row.two { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .row.pool { grid-template-columns:minmax(0,1fr) auto; align-items:end; }
+  .gap { margin-top:12px; }
+  .btn { all:unset; box-sizing:border-box; cursor:pointer; text-align:center; padding:12px 18px; border-radius:12px; font-weight:600; font-size:15px;
+         background:var(--btn); color:var(--btn-text); transition:filter .15s, transform .05s; white-space:nowrap; }
+  .btn:hover { filter:brightness(1.1); } .btn:active { transform:translateY(1px); }
+  .btn.block { display:block; width:100%; margin-top:12px; }
+  .btn.ghost { background:var(--surface2); color:var(--text); border:1px solid var(--line); }
+  .btn.small { padding:7px 12px; font-size:13px; border-radius:10px; }
+  .btn:disabled { opacity:.5; cursor:not-allowed; filter:none; transform:none; }
+  .why { font-size:12px; color:var(--muted); margin-top:6px; text-align:center; min-height:1em; }
+  details { margin-top:12px; } summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  .buttons { display:flex; flex-wrap:wrap; gap:12px; margin-top:16px; }
+
+  /* stats */
+  .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:16px; }
+  .stat { background:var(--surface2); border-radius:14px; padding:12px 14px; min-width:0; }
+  .stat .k { font-size:12px; color:var(--muted); } .stat .v { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-.01em; overflow-wrap:anywhere; }
+  .stat .v small { font-size:12px; color:var(--muted); font-weight:600; }
+  .meta { font-size:12.5px; color:var(--muted); margin:10px 0 0; overflow-wrap:anywhere; }
+
+  /* tabs */
+  .tabcard { position:relative; }
+  .tabs { display:flex; gap:4px; padding:4px; background:var(--surface2); border-radius:14px; margin-bottom:18px; }
+  .tab { all:unset; flex:1; text-align:center; cursor:pointer; padding:9px 0; border-radius:10px; font-weight:600; font-size:14px; color:var(--muted); }
+  .tab[aria-selected="true"] { background:var(--surface); color:var(--text); box-shadow:var(--shadow); }
+  /* The observer panel stays rendered when it is not shown (visually hidden, inert), so its table reads as a table. */
+  .panel.off { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+
+  /* notes */
+  .notes { display:grid; gap:8px; margin:4px 0 14px; }
+  .note { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:14px; border:1px solid var(--line); background:var(--surface2); cursor:pointer; min-width:0; }
+  .note[aria-pressed="true"] { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  .note .dot { width:10px; height:10px; flex:none; border-radius:50%; background:var(--ok); }
+  .note:disabled { opacity:.55; cursor:default; } .note:disabled .dot { background:var(--muted); }
+  .note b { font-variant-numeric:tabular-nums; } .note .grow { min-width:0; overflow-wrap:anywhere; }
+  .empty { font-size:13px; color:var(--muted); padding:12px 14px; border:1px dashed var(--line); border-radius:14px; }
+  .chip { white-space:nowrap; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:99px; background:var(--surface); border:1px solid var(--line); color:var(--muted); }
+  .chip.ok { color:var(--ok); background:var(--ok-soft); border-color:transparent; }
+  .chip.err { color:var(--err); background:var(--err-soft); border-color:transparent; }
+  .chip.warn { color:var(--warn); background:var(--warn-soft); border-color:transparent; }
+
+  /* progress and messages (REQ-183): plain text only */
+  .stage { font-size:13px; margin-top:10px; color:var(--muted); overflow-wrap:anywhere; }
+  .stage:empty, .msg:empty { display:none; }
+  .stage.busy { color:var(--accent); } .stage.ok { color:var(--ok); } .stage.err { color:var(--err); }
+  .msg { padding:10px 12px; border-radius:12px; font-size:13px; margin-top:12px; overflow-wrap:anywhere; background:var(--surface2); color:var(--muted); }
+  .msg.err { background:var(--err-soft); color:var(--err); } .msg.ok { background:var(--ok-soft); color:var(--ok); }
+  .msg.busy { background:var(--accent-soft); color:var(--accent); } .msg.warn { background:var(--warn-soft); color:var(--warn); }
+  .msg a, .stage a { color:inherit; font-weight:600; }
+
+  /* observer table */
+  .tablewrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th { text-align:left; font-size:12px; color:var(--muted); font-weight:600; padding:8px 10px; border-bottom:1px solid var(--line); }
+  td { padding:10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td .hid { color:var(--hidden); font-size:12.5px; } td a { text-decoration:none; } td a:hover { text-decoration:underline; }
+  .ev { display:inline-flex; align-items:center; gap:8px; font-weight:600; white-space:nowrap; }
+  .ev i { width:8px; height:8px; border-radius:50%; background:var(--accent); } .ev.w i { background:var(--warn); } .ev.l i { background:var(--ok); }
+
+  /* activity: one line per entry; the time is drawn by CSS, so it is not part of the line's text */
+  .act { display:grid; gap:10px; max-height:420px; overflow-y:auto; }
+  .act > div { position:relative; padding-left:16px; font-size:13px; line-height:1.4; overflow-wrap:anywhere; }
+  .act > div::before { content:""; position:absolute; left:0; top:6px; width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  .act > div::after { content:attr(data-t); display:block; color:var(--muted); font-size:11.5px; }
+  .act > .ok::before { background:var(--ok); } .act > .err::before { background:var(--err); } .act > .busy::before { background:var(--accent); }
+  .act > .err { color:var(--err); }
+  .privacy { display:grid; gap:8px; font-size:13px; }
+  .privacy > div { display:flex; gap:8px; } .privacy .y { color:var(--ok); } .privacy .n { color:var(--hidden); }
+
+  /* REQ-186: one column on small screens */
+  @media (max-width: 860px) {
+    main { grid-template-columns:minmax(0,1fr); padding:16px; }
+    .stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .steps { flex-direction:column; }
+    .top { padding:10px 16px; } .hide-sm, .wallet .bal { display:none; }
+    .row.two, .row.pool { grid-template-columns:minmax(0,1fr); }
+    .seg button span { display:none; }
+  }
 </style>
 </head>
 <body>
-<header><h1>Private Credit Pool</h1><span class="tag">devnet</span><span class="tag">proofs made in this browser</span><div class="grow"></div>
-  <button id="connect" class="ghost">Connect wallet</button></header>
+<header class="top">
+  <div class="brand"><div class="mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.5 13.5 4v4c0 3-2.3 5.6-5.5 6.5C4.8 13.6 2.5 11 2.5 8V4L8 1.5Z" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="7.5" r="1.6" fill="currentColor"/></svg></div>Private Credit Pool</div>
+  <span class="pill" id="cluster" title="the RPC this page reads from">devnet</span><span class="pill hide-sm">proofs made in this browser</span>
+  <div class="grow"></div>
+  <div class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-choice="light" aria-pressed="false" title="Light theme">&#9728;<span>Light</span></button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false" title="Dark theme">&#9790;<span>Dark</span></button>
+    <button type="button" data-theme-choice="system" aria-pressed="false" title="Follow the system">&#9680;<span>System</span></button>
+  </div>
+  <button type="button" class="btn small" id="connect">Connect wallet</button>
+  <div class="wallet" id="walletBox" hidden>
+    <div class="bal"><span id="walletSol">-</span> SOL<br><span id="walletUsdc">-</span> USDC</div>
+    <span class="mono" id="wallet"></span><div class="avatar" aria-hidden="true"></div>
+    <button type="button" class="link" id="disconnect">Disconnect</button>
+  </div>
+</header>
+
 <main>
-  <section class="card">
-    <h2>Pool</h2>
-    <div class="row"><input id="poolAddr" class="wide" placeholder="pool address (from the fund, not from the relayer)" value="8hbUL2CVLAc5yQD1cwaCoe5bQshDXRZz56VDb92vUXNL"></div>
-    <div class="row"><input id="relayerUrl" class="wide" value="http://127.0.0.1:8787"><input id="maxFee" size="8" value="0.5" title="highest relayer fee you accept, USDC"><button id="load">Load pool</button></div>
-    <div class="tiles">
-      <div class="tile"><div class="k">Idle USDC</div><div class="v" id="idle">-</div></div>
-      <div class="tile"><div class="k">Outstanding loans</div><div class="v" id="out">-</div></div>
-      <div class="tile"><div class="k">Total shares</div><div class="v" id="shares">-</div></div>
-      <div class="tile"><div class="k">Share value</div><div class="v" id="price">-</div></div>
+  <div class="full">
+    <div class="steps">
+      <div class="step now" id="step-wallet"><div class="n">1</div><div><b>Wallet</b><span id="step-wallet-t">investors connect one; borrowers need none</span></div></div>
+      <div class="step" id="step-pool"><div class="n">2</div><div><b>Pool</b><span id="step-pool-t">load the address the fund gave you</span></div></div>
+      <div class="step" id="step-act"><div class="n">3</div><div><b>Act</b><span>invest, borrow or observe</span></div></div>
     </div>
-    <p class="meta" id="poolMeta"></p>
-  </section>
+    <div class="msg" id="msg-page" role="status"></div>
+    <div class="msg" id="msg-connect" role="status"></div>
+  </div>
 
-  <section class="two">
-    <div class="card">
-      <h2>Investor</h2>
-      <div class="row"><input id="depAmt" placeholder="USDC" size="8"><button id="deposit" disabled>Deposit (wallet signs)</button></div>
-      <p class="meta">Your note secret is made here and kept in this browser (download a backup). The chain sees your wallet, the amount and a commitment.</p>
-      <div class="row"><select id="noteSel"></select><button id="exportNotes" class="ghost">Download notes</button><label class="ghost"><input type="file" id="importNotes" hidden>Import</label></div>
-      <div class="row"><input id="wdShares" placeholder="shares (USDC units)" size="14"><button id="withdraw" disabled>Prove + withdraw via relayer</button></div>
-      <p class="meta">Default path: the relayer submits and pays the fee; it takes its fee in USDC. Paid to a fresh address made here. No link to your deposit is on-chain.</p>
-    </div>
-    <div class="card">
-      <h2>Borrower</h2>
-      <p class="meta">KYC credential (from the fund admin):</p><textarea id="cred" placeholder='{"k": "...", "kycRoot": "...", "kycPath": [...], "kycIdx": [...]}'></textarea>
-      <p class="meta">Attestation (from the attestor):</p><textarea id="att" placeholder='{"collateral": "...", "attSalt": "...", "attCommitment": "0x..", "message": "0x..", "signature": "0x..", "attestor": "0x.."}'></textarea>
-      <div class="row"><input id="drawAmt" placeholder="loan USDC" size="10"><input id="rate" placeholder="rate bps" size="8" value="900"><button id="draw" disabled>Prove + draw via relayer</button></div>
-      <p class="meta">No wallet needed. Paid to a fresh address made here (download its key to repay later).</p>
-    </div>
-  </section>
+  <div class="stack">
+    <section class="card">
+      <h2>Pool</h2><p class="sub muted small">Paste the address the fund gave you. The page refuses a relayer that serves another pool.</p>
+      <div class="row pool">
+        <div>
+          <label class="lbl" for="poolAddr">Pool address</label>
+          <div class="field"><input id="poolAddr" class="mono" placeholder="pool address from the fund" autocomplete="off" spellcheck="false"><button type="button" class="link" id="copyPool" title="Copy the pool address">Copy</button></div>
+        </div>
+        <button type="button" class="btn" id="load">Load pool</button>
+      </div>
+      <div class="gap"><label class="lbl" for="demoPools">Or pick a demo pool (devnet)</label>
+        <div class="field"><select id="demoPools" class="mono">
+          <option value="">Demo pools...</option>
+          <option value="EBaYfh6hCCevyYJ38vp3Epgp8cDoJ2RR7nQ9y4vDWae6">Demo pool 2: EBaYfh6hCCevyYJ38vp3Epgp8cDoJ2RR7nQ9y4vDWae6</option>
+          <option value="8hbUL2CVLAc5yQD1cwaCoe5bQshDXRZz56VDb92vUXNL">Demo pool 1: 8hbUL2CVLAc5yQD1cwaCoe5bQshDXRZz56VDb92vUXNL</option>
+        </select></div>
+      </div>
+      <details><summary>Advanced: relayer, fee limit and RPC</summary>
+        <div class="row two gap">
+          <div><label class="lbl" for="relayerUrl">Relayer</label><div class="field"><input id="relayerUrl" class="mono" value="http://127.0.0.1:8787" spellcheck="false"></div></div>
+          <div><label class="lbl" for="maxFee">Highest relayer fee you accept</label><div class="field"><input id="maxFee" value="0.5" inputmode="decimal"><span class="unit">USDC</span></div></div>
+        </div>
+        <div class="gap"><label class="lbl" for="rpcUrl">RPC (kept in this browser only; a dedicated RPC avoids the public rate limit)</label>
+          <div class="field"><input id="rpcUrl" class="mono" spellcheck="false" autocomplete="off"></div>
+          <div class="msg" id="msg-rpc" role="status"></div></div>
+      </details>
+      <div class="msg" id="msg-load" role="status"></div>
+      <div class="stats">
+        <div class="stat"><div class="k">Idle</div><div class="v"><span id="idle">-</span> <small>USDC</small></div></div>
+        <div class="stat"><div class="k">Lent out</div><div class="v"><span id="out">-</span> <small>USDC</small></div></div>
+        <div class="stat"><div class="k">Total shares</div><div class="v" id="shares">-</div></div>
+        <div class="stat"><div class="k">Share value</div><div class="v" id="price">-</div></div>
+      </div>
+      <p class="meta" id="poolMeta"></p>
+      <p class="meta" id="sync"></p>
+    </section>
 
-  <section class="card">
-    <h2>What an observer sees</h2>
-    <table><thead><tr><th>Event</th><th>Public</th><th>Hidden (only in encrypted notes)</th><th>Tx</th></tr></thead><tbody id="events"></tbody></table>
-  </section>
-  <section class="card"><h2>Activity</h2><div id="log"></div></section>
+    <section class="card tabcard">
+      <div class="tabs" role="tablist" aria-label="What to do">
+        <button type="button" class="tab" role="tab" id="tab-invest" aria-controls="panel-invest" aria-selected="true" data-p="invest">Invest</button>
+        <button type="button" class="tab" role="tab" id="tab-borrow" aria-controls="panel-borrow" aria-selected="false" data-p="borrow" tabindex="-1">Borrow</button>
+        <button type="button" class="tab" role="tab" id="tab-observe" aria-controls="panel-observe" aria-selected="false" data-p="observe" tabindex="-1">Observe</button>
+      </div>
+
+      <div class="panel" id="panel-invest" role="tabpanel" aria-labelledby="tab-invest">
+        <div class="row two">
+          <div>
+            <h2>Deposit</h2><p class="sub muted small">Your wallet signs. The chain sees your wallet and the amount, not your note.</p>
+            <label class="lbl" for="depAmt">Amount</label><div class="field"><input id="depAmt" placeholder="20" inputmode="decimal"><span class="unit">USDC</span></div>
+            <p class="small muted" id="depHint"></p>
+            <button type="button" class="btn block" id="deposit" disabled>Deposit</button>
+            <div class="why" id="why-deposit">Connect a wallet first</div>
+            <div class="stage" id="stage-deposit" role="status"></div>
+            <div class="msg" id="msg-deposit" role="alert"></div>
+          </div>
+          <div>
+            <h2>Withdraw</h2><p class="sub muted small">Proved in this browser, sent by the relayer to a fresh address.</p>
+            <span class="lbl">Your notes (kept in this browser)</span>
+            <div class="notes" id="noteCards"></div>
+            <select id="noteSel" class="sr" tabindex="-1" aria-hidden="true"></select>
+            <label class="lbl" for="wdShares">Shares to withdraw</label><div class="field"><input id="wdShares" placeholder="5" inputmode="decimal"><span class="unit" id="wdOf"></span></div>
+            <p class="small muted" id="wdHint"></p>
+            <button type="button" class="btn block" id="withdraw" disabled>Prove and withdraw</button>
+            <div class="why" id="why-withdraw">Load the pool first</div>
+            <div class="stage" id="stage-withdraw" role="status"></div>
+            <div class="msg" id="msg-withdraw" role="alert"></div>
+          </div>
+        </div>
+        <div class="buttons"><button type="button" class="btn ghost small" id="exportNotes">Download notes</button><label class="btn ghost small" for="importNotes">Import notes</label><input type="file" id="importNotes" accept=".json,application/json" hidden></div>
+        <div class="msg" id="msg-notes" role="status"></div>
+      </div>
+
+      <div class="panel" id="panel-borrow" role="tabpanel" aria-labelledby="tab-borrow" hidden>
+        <h2>Draw a private loan</h2><p class="sub muted small">No wallet needed. Your KYC secret stays here; the relayer signs; the loan goes to a fresh address.</p>
+        <div class="row two">
+          <div><label class="lbl" for="cred">KYC credential (from the fund admin) <span class="chip" id="credChip">empty</span></label><textarea id="cred" spellcheck="false" placeholder='{"k": "...", "kycRoot": "...", "kycPath": [...], "kycIdx": [...]}'></textarea></div>
+          <div><label class="lbl" for="att">Attestation (from the attestor) <span class="chip" id="attChip">empty</span></label><textarea id="att" spellcheck="false" placeholder='{"collateral": "...", "attSalt": "...", "attCommitment": "0x..", "message": "0x..", "signature": "0x..", "attestor": "0x.."}'></textarea></div>
+        </div>
+        <div class="row two gap">
+          <div><label class="lbl" for="drawAmt">Loan</label><div class="field"><input id="drawAmt" placeholder="50" inputmode="decimal"><span class="unit">USDC</span></div><p class="small muted" id="drawHint"></p></div>
+          <div><label class="lbl" for="rate">Rate</label><div class="field"><input id="rate" value="900" inputmode="numeric"><span class="unit" id="rateUnit">bps</span></div></div>
+        </div>
+        <button type="button" class="btn block" id="draw" disabled>Prove and draw</button>
+        <div class="why" id="why-draw">Load the pool first</div>
+        <div class="stage" id="stage-draw" role="status"></div>
+        <div class="msg" id="msg-draw" role="alert"></div>
+      </div>
+
+      <div class="panel off" id="panel-observe" role="tabpanel" aria-labelledby="tab-observe" inert>
+        <h2>What anyone can see</h2><p class="sub muted small">Every event of this pool, read from the chain. Purple is what stays hidden.</p>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Event</th><th>Public</th><th>Hidden (only in encrypted notes)</th><th>Tx</th></tr></thead>
+          <tbody id="events"></tbody>
+        </table></div>
+      </div>
+    </section>
+  </div>
+
+  <aside class="stack">
+    <section class="card">
+      <h2>Activity</h2><p class="sub muted small">Newest first</p>
+      <div class="act" id="log" aria-live="polite"></div>
+    </section>
+    <section class="card">
+      <h2>Your privacy here</h2>
+      <div class="privacy">
+        <div><span class="y">&#9679;</span>Deposit: your wallet and amount are public</div>
+        <div><span class="n">&#9679;</span>Withdraw: no link to your deposit</div>
+        <div><span class="n">&#9679;</span>Draw: borrower, collateral and rate hidden</div>
+        <div><span class="n">&#9679;</span>Notes: only you and the fund's auditor can open them</div>
+      </div>
+    </section>
+  </aside>
 </main>
 
+<script>
+  // Theme switch (REQ-180): kept in localStorage; "system" follows the OS, also while the page is open.
+  (() => {
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    const choice = () => { try { return localStorage.getItem("pcp-theme") || "dark"; } catch (e) { return "dark"; } };
+    const apply = () => {
+      const t = choice();
+      document.documentElement.dataset.theme = t === "dark" || (t === "system" && media.matches) ? "dark" : "light";
+      document.querySelectorAll("[data-theme-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeChoice === t)));
+    };
+    document.querySelectorAll("[data-theme-choice]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("pcp-theme", b.dataset.themeChoice); } catch (e) {} apply(); }));
+    media.addEventListener("change", apply);
+    apply();
+  })();
+</script>
 <!-- @solana/web3.js 1.98.4, pinned with a subresource integrity hash (same bytes as the npm package). -->
 <script src="https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js"
         integrity="sha384-I45YF+S0YGWIolUyTksLk9TNtTqaDgZg8e6T1OoBoJvvFmphqYNIPZw3Kl0TkZNN"
         crossorigin="anonymous"></script>
 <script type="module">
-import { makeClient, fmt, parseUsdc, USDC, toHex } from "./client.bundle.js";
+import { makeClient, fmt, parseUsdc, toHex, rpcRetry, RATE_LIMIT_MSG } from "./client.bundle.js";
 const web3 = window.solanaWeb3;
 const $ = (id) => document.getElementById(id);
 const idl = await (await fetch("./idl.json")).json();
-const rpc = new URLSearchParams(location.search).get("rpc") ?? "https://api.devnet.solana.com"; // ?rpc= for a local validator
-const connection = new web3.Connection(rpc, "confirmed");
-const acp = makeClient(web3, idl, connection);
-let info = null, pool = null, evs = [], wallet = null, provider = null;
 
-// Text from the relayer, the chain or an imported file is only ever set as text, never as HTML.
-const log = (msg, cls = "", sig = null) => {
-  const d = document.createElement("div"); d.className = cls; d.textContent = msg;
+// ---------- RPC (REQ-181): ?rpc= first, then the one saved in this browser, then public devnet ----------
+const DEVNET = "https://api.devnet.solana.com";
+let rpc, connection, acp;
+const isLocal = (u) => /\/\/(127\.0\.0\.1|localhost)[:/]/.test(u);
+function useRpc(url) {
+  rpc = url || DEVNET;
+  // The page retries rate limits itself (client.mjs rpcRetry), with one readable error at the end.
+  connection = new web3.Connection(rpc, { commitment: "confirmed", disableRetryOnRateLimit: true });
+  acp = makeClient(web3, idl, connection);
+  $("cluster").textContent = isLocal(rpc) ? "localnet" : /devnet/.test(rpc) ? "devnet" : /mainnet/.test(rpc) ? "mainnet" : "custom RPC";
+}
+{
+  let saved = null;
+  try { saved = localStorage.getItem("pcp-rpc"); } catch (e) {}
+  let url = new URLSearchParams(location.search).get("rpc") || saved || DEVNET;
+  try { if (!/^https?:$/.test(new URL(url).protocol)) throw 0; } catch { url = DEVNET; } // a bad saved or ?rpc value falls back to devnet
+  $("rpcUrl").value = url;
+  useRpc(url);
+}
+// The RPC is applied on change (blur or Enter), never while an action runs (a job must not read from
+// two RPCs), and only as a complete http(s) URL.
+const onRpc = () => {
+  const v = $("rpcUrl").value.trim();
+  if (busy) { $("rpcUrl").value = rpc; msg("rpc", "wait until the current step finishes, then change the RPC", "warn"); return; }
+  let ok = !v;
+  try { ok ||= /^https?:$/.test(new URL(v).protocol); } catch {}
+  if (!ok) { msg("rpc", "the RPC must be a full http:// or https:// address", "warn"); return; }
+  msg("rpc", "");
+  try { if (v && v !== DEVNET) localStorage.setItem("pcp-rpc", v); else localStorage.removeItem("pcp-rpc"); } catch (e) {}
+  if ((v || DEVNET) !== rpc) { useRpc(v); msg("rpc", pool ? "RPC changed: load the pool again to read it from the new RPC." : "RPC saved in this browser.", pool ? "warn" : "ok"); }
+};
+$("rpcUrl").addEventListener("change", onRpc);
+{
+  const q = new URLSearchParams(location.search).get("rpc");
+  if (q && q === rpc && !isLocal(rpc) && new URL(rpc).host !== "api.devnet.solana.com")
+    msg("page", `This page reads the chain through the RPC named in its link (${new URL(rpc).host}). Use it only if you trust whoever gave you the link.`, "warn");
+}
+
+let info = null, pool = null, evs = [], wallet = null, provider = null, bal = null, selC = null;
+
+// ---------- text helpers: anything from the relayer, the chain or a file is only ever set as text ----------
+const short = (s) => `${s.slice(0, 4)}...${s.slice(-4)}`;
+const explorer = (sig) => `https://explorer.solana.com/tx/${encodeURIComponent(sig)}?${isLocal(rpc) ? `cluster=custom&customUrl=${encodeURIComponent(rpc)}` : /mainnet/.test(rpc) ? "" : "cluster=devnet"}`;
+const txAnchor = (sig) => { const a = document.createElement("a"); a.target = "_blank"; a.rel = "noopener"; a.href = explorer(sig); a.textContent = `${String(sig).slice(0, 12)}...`; return a; };
+const put = (el, text, cls, sig) => { if (!el) return; el.className = `${el.className.split(" ")[0]} ${cls}`.trim(); el.textContent = text; if (sig) { el.append(" "); el.append(txAnchor(sig)); } };
+const msg = (action, text, cls = "", sig = null) => put($(`msg-${action}`), text, cls, sig);
+const stage = (action, text, cls = "busy", sig = null) => put($(`stage-${action}`), text, cls, sig);
+// Activity: one div per line; errors are "<action>: <message>"; a link is always the end of its line.
+const log = (text, cls = "", sig = null, raw = "") => {
+  const d = document.createElement("div");
+  if (raw && raw !== text) d.title = raw.slice(0, 2000); // the raw error, for the curious (REQ-183: details only)
+  d.className = cls; d.dataset.t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  d.textContent = text;
   if (sig) { d.append(" "); d.append(txAnchor(sig)); }
   $("log").prepend(d);
+  while ($("log").children.length > 200) $("log").lastChild.remove();
 };
-const txAnchor = (sig) => { const a = document.createElement("a"); a.target = "_blank"; a.href = `https://explorer.solana.com/tx/${encodeURIComponent(sig)}?cluster=devnet`; a.textContent = `${String(sig).slice(0, 12)}...`; return a; };
-const txLink = (sig) => txAnchor(sig).outerHTML;
-const notes = () => JSON.parse(localStorage.getItem("pcp-notes") || "[]");
+/** A readable message for an error: no HTML, no raw JSON, the next step where there is one. */
+function friendly(e) {
+  const m = String(e?.message ?? e);
+  if (/user rejected|rejected the request|declined|cancelled by user/i.test(m)) return "You cancelled in the wallet; nothing was sent.";
+  if (/0x1792|SharesMoved/.test(m + JSON.stringify(e?.logs ?? ""))) return "The pool changed while you signed (another deposit, repay or withdraw); nothing was taken, try again.";
+  if (/no record of a prior credit/i.test(m)) return "Your wallet has no SOL on this cluster for the fee; get devnet SOL from a faucet.";
+  if (/insufficient funds/i.test(m)) return "Not enough USDC in your wallet for this.";
+  if (/\b429\b|too many requests/i.test(m)) return RATE_LIMIT_MSG;
+  return m.replace(/\{"jsonrpc"[\s\S]*$/, "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 400);
+}
+const amount = (text, what) => {
+  try { const v = parseUsdc(text); if (v <= 0n) throw 0; return v; }
+  catch (e) { throw new Error(/too large/.test(String(e?.message)) ? `the ${what} is too large` : `enter the ${what} as a number, for example 20 or 2.5`); }
+};
+const dec = (x) => typeof x === "string" && /^\d{1,80}$/.test(x);
+const validNote = (n) => !!n && typeof n === "object" && dec(n.shares) && dec(n.n) && dec(n.r) && dec(n.commitment) && typeof n.label === "string" && typeof n.pool === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(n.pool);
+// The stored list is kept whole (it holds secrets); only well-formed notes are shown and used.
+const notes = () => { try { const a = JSON.parse(localStorage.getItem("pcp-notes") || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
 const saveNotes = (n) => { localStorage.setItem("pcp-notes", JSON.stringify(n)); renderNotes(); };
+const poolNotes = () => notes().filter((n) => validNote(n) && (!pool || n.pool === pool.pool.toBase58()));
 const download = (name, obj) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)])); a.download = name; a.click(); };
 // Proving keys are served from the repo (zk/keys); fetched once as bytes.
 const keyCache = {};
 async function keys(c) {
   if (!keyCache[c]) {
-    const get = async (f) => ({ type: "mem", data: new Uint8Array(await (await fetch(`../../zk/keys/${f}`)).arrayBuffer()) });
+    const get = async (f) => { const r = await fetch(`../../zk/keys/${f}`); if (!r.ok) throw new Error(`could not fetch the proving key ${f}`); return { type: "mem", data: new Uint8Array(await r.arrayBuffer()) }; };
     keyCache[c] = [await get(`${c}.wasm`), await get(`${c}_final.zkey`)];
   }
   return keyCache[c];
 }
+const relayerUrl = () => $("relayerUrl").value.trim().replace(/\/+$/, "");
+/** One call to the relayer. Its error text is shown as text, without tags (REQ-183, REQ-187). */
+async function relayer(path, body) {
+  let r;
+  try { r = await fetch(relayerUrl() + path, body ? { method: "POST", body: JSON.stringify(body) } : undefined); }
+  catch { throw new Error(`could not reach the relayer at ${relayerUrl()} (is it running, and does it allow this page's origin?)`); }
+  let j;
+  try { j = await r.json(); } catch { throw new Error(`the relayer answered HTTP ${r.status} without JSON`); }
+  const text = String(j?.error ?? `HTTP ${r.status}`).replace(/<[^>]*>/g, "");
+  if (!r.ok && /status unknown/.test(text)) throw new Error(`the relayer sent it but lost the answer (${text}); your notes are kept as they are; reload the pool in a minute to see whether it landed`);
+  if (!r.ok) throw new Error(`the relayer refused: ${text}`);
+  if (body && !(typeof j.sig === "string" && /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(j.sig))) throw new Error("the relayer answered without a transaction signature; your notes are kept as they are; reload the pool later to see whether it landed");
+  return j;
+}
 
+// ---------- rendering ----------
+const why = (id, text) => { $(id).disabled = !!text; $(`why-${id}`).textContent = text; };
+function renderButtons() {
+  why("deposit", !wallet ? "Connect a wallet first" : !pool ? "Load the pool first" : "");
+  why("withdraw", !pool ? "Load the pool first" : !poolNotes().some((n) => !n.spent && !n.pending) ? "No unspent note of this pool in this browser (deposit, or import your notes)" : "");
+  why("draw", !pool ? "Load the pool first" : "");
+  $("step-wallet").className = `step ${wallet ? "done" : pool ? "" : "now"}`;
+  $("step-wallet-t").textContent = wallet ? `connected ${short(wallet.toBase58())}` : "investors connect one; borrowers need none";
+  $("step-pool").className = `step ${pool ? "done" : wallet ? "now" : ""}`;
+  $("step-pool-t").textContent = pool ? `${short(pool.pool.toBase58())}, relayer checked` : "load the address the fund gave you";
+  $("step-act").className = `step ${pool ? "now" : ""}`;
+  $("step-wallet").querySelector(".n").textContent = wallet ? "✓" : "1";
+  $("step-pool").querySelector(".n").textContent = pool ? "✓" : "2";
+}
+function renderWallet() {
+  $("connect").hidden = !!wallet;
+  $("walletBox").hidden = !wallet;
+  if (wallet) {
+    $("wallet").textContent = short(wallet.toBase58()); $("wallet").title = wallet.toBase58();
+    $("walletSol").textContent = bal ? (bal.sol / 1e9).toFixed(4) : "-";
+    $("walletUsdc").textContent = bal && bal.usdc !== null ? fmt(bal.usdc) : "-";
+  }
+  renderButtons();
+}
 function renderNotes() {
-  const mine = notes().filter((n) => !pool || n.pool === pool.pool.toBase58());
-  $("noteSel").replaceChildren(...(mine.length ? mine.map((n, i) => {
-    const o = document.createElement("option"); o.value = String(i); o.disabled = !!n.spent || !!n.pending;
+  const mine = poolNotes(), sel = $("noteSel");
+  const usable = (n) => !n.spent && !n.pending;
+  let i = mine.findIndex((n) => n.commitment === selC && usable(n));
+  if (i < 0) i = mine.map(usable).lastIndexOf(true);
+  sel.replaceChildren(...(mine.length ? mine.map((n, k) => {
+    const o = document.createElement("option"); o.value = String(k); o.disabled = !usable(n);
     o.textContent = `${n.label}: ${fmt(n.shares)} shares${n.spent ? " (spent)" : ""}${n.pending ? " (pending: check the chain)" : ""}`;
     return o;
-  }) : [Object.assign(document.createElement("option"), { textContent: "no notes yet" })]));
-  $("withdraw").disabled = !pool || !mine.some((n) => !n.spent && !n.pending);
+  }) : [Object.assign(document.createElement("option"), { value: "", textContent: "no notes yet" })]));
+  if (i >= 0) sel.value = String(i);
+  selC = mine[i]?.commitment ?? null;
+  const cards = mine.map((n, k) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "note"; b.disabled = !usable(n);
+    b.setAttribute("aria-pressed", String(k === i));
+    const dot = document.createElement("span"); dot.className = "dot";
+    const g = document.createElement("span"); g.className = "grow";
+    const t = document.createElement("b"); t.textContent = `${fmt(n.shares)} shares`;
+    const sub = document.createElement("div"); sub.className = "small muted";
+    sub.textContent = n.label + (pool && pool.shares ? ` · about ${fmt((BigInt(n.shares) * pool.value) / pool.shares)} USDC` : "");
+    g.append(t, sub);
+    const chip = document.createElement("span"); chip.className = `chip ${n.spent ? "" : n.pending ? "warn" : "ok"}`;
+    chip.textContent = n.spent ? "spent" : n.pending ? "pending" : "unspent";
+    b.append(dot, g, chip);
+    b.onclick = () => { sel.value = String(k); sel.dispatchEvent(new Event("change")); };
+    return b;
+  }).reverse();
+  if (!cards.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = pool ? "No notes for this pool in this browser yet." : "Load the pool to see your notes."; cards.push(e); }
+  $("noteCards").replaceChildren(...cards);
+  const n = mine[i];
+  $("wdOf").textContent = n ? `of ${fmt(n.shares)}` : "";
+  renderHints();
+  renderButtons();
 }
-
-async function refresh() {
-  pool = await acp.loadPool(new web3.PublicKey($("poolAddr").value.trim()));
-  evs = await acp.events(pool.pool);
-  $("idle").textContent = fmt(pool.idle); $("out").textContent = fmt(pool.outstanding); $("shares").textContent = fmt(pool.shares);
-  $("price").textContent = pool.shares ? (Number(pool.value) / Number(pool.shares)).toFixed(6) : "1.000000";
-  $("poolMeta").textContent = `pool ${pool.pool.toBase58()} (admin ${pool.admin.toBase58()}), max LTV ${pool.maxLtvBps / 100}%, relayer ${pool.relayer.toBase58().slice(0, 8)}.., relayer fee ${fmt(BigInt(info.minFee))} USDC (your limit ${$("maxFee").value})`;
-  const row = (e) => {
-    const h = (b) => `<code>${toHex(b).slice(0, 14)}..</code>`;
-    switch (e.name) {
-      case "NoteCreated": return [`note #${e.leafIndex}`, `commitment ${h(e.commitment)}`, `<span class="hidden">shares, owner secret</span>`];
-      case "NoteSpent": return ["withdraw", `nullifier ${h(e.nullifierHash)}, ${fmt(e.withdrawShares)} shares, ${fmt(e.payout)} USDC`, `<span class="hidden">which note</span>`];
-      case "LoanDrawn": return ["loan drawn", `${fmt(e.amount)} USDC, loan ${h(e.loanCommitment)}`, `<span class="hidden">borrower, collateral, rate</span>`];
-      case "LoanNotePosted": return ["loan note", `${e.note.length} encrypted bytes`, `<span class="hidden">terms, for the auditor</span>`];
-      case "AuditorGranted": return ["auditor granted", `<code>${e.auditor.toBase58().slice(0, 8)}..</code>`, ""];
-      default: return [e.name, "", ""];
-    }
-  };
-  $("events").innerHTML = evs.slice().reverse().map((e) => `<tr>${row(e).map((c) => `<td>${c}</td>`).join("")}<td>${txLink(e.signature)}</td></tr>`).join("");
+function renderHints() {
+  let d = "";
+  try { if (pool) { const a = parseUsdc($("depAmt").value); if (a > 0n) d = `You get about ${fmt(acp.sharesFor(pool, a))} shares at ${price()} USDC a share.`; } } catch {}
+  $("depHint").textContent = d;
+  $("deposit").textContent = d ? `Deposit ${fmt(parseUsdc($("depAmt").value))} USDC` : "Deposit";
+  let w = "";
+  try { if (pool && info && pool.shares) { const s = parseUsdc($("wdShares").value); if (s > 0n) { const p = (s * pool.value) / pool.shares, f = BigInt(info.minFee); w = `About ${fmt(p)} USDC, relayer fee ${fmt(f)}, you receive about ${fmt(p > f ? p - f : 0n)} USDC at a fresh address.`; } } } catch {}
+  $("wdHint").textContent = w;
+  $("drawHint").textContent = pool ? `Up to ${pool.maxLtvBps / 100}% of the attested collateral.` : "";
+  const r = Number($("rate").value);
+  $("rateUnit").textContent = Number.isFinite(r) && r > 0 ? `bps · ${r / 100}% a year` : "bps";
+  for (const [id, chip, keysWanted, what] of [["cred", "credChip", ["k", "kycPath"], "KYC credential"], ["att", "attChip", ["collateral", "attCommitment", "signature"], "attestation"]]) {
+    const v = $(id).value.trim();
+    let t = "empty", c = "";
+    if (v) { try { const j = JSON.parse(v); t = keysWanted.every((k) => k in j) ? "looks complete" : `not a ${what}`; c = t === "looks complete" ? "ok" : "err"; } catch { t = "not valid JSON yet"; c = "err"; } }
+    $(chip).textContent = t; $(chip).className = `chip ${c}`;
+  }
+}
+const price = () => (pool.shares ? (Number(pool.value) / Number(pool.shares)).toFixed(4) : "1.0000");
+function eventRow(e) {
+  const code = (b) => { const c = document.createElement("code"); c.textContent = `${toHex(b).slice(0, 14)}..`; return c; };
+  let kind = e.name, cls = "", pub = [], hid = "";
+  switch (e.name) {
+    case "NoteCreated": kind = `note #${e.leafIndex}`; pub = ["commitment ", code(e.commitment)]; hid = "shares, owner secret"; break;
+    case "NoteSpent": kind = "withdraw"; cls = "w"; pub = ["nullifier ", code(e.nullifierHash), `, ${fmt(e.withdrawShares)} shares, ${fmt(e.payout)} USDC`]; hid = "which note"; break;
+    case "LoanDrawn": kind = "loan drawn"; cls = "l"; pub = [`${fmt(e.amount)} USDC, loan `, code(e.loanCommitment)]; hid = "borrower, collateral, rate"; break;
+    case "LoanNotePosted": kind = "loan note"; pub = [`${e.note.length} encrypted bytes`]; hid = "terms, for the auditor"; break;
+    case "AuditorGranted": { kind = "auditor granted"; const c = document.createElement("code"); c.textContent = `${e.auditor.toBase58().slice(0, 8)}..`; pub = [c]; break; }
+  }
+  const tr = document.createElement("tr");
+  const td = (...xs) => { const d = document.createElement("td"); d.append(...xs); tr.append(d); return d; };
+  const ev = document.createElement("span"); ev.className = `ev ${cls}`; ev.append(document.createElement("i"), kind);
+  td(ev); td(...pub);
+  const h = document.createElement("span"); h.className = "hid"; h.textContent = hid; td(h);
+  td(txAnchor(e.signature));
+  return tr;
+}
+function render() {
+  if (pool) {
+    $("idle").textContent = fmt(pool.idle); $("out").textContent = fmt(pool.outstanding); $("shares").textContent = fmt(pool.shares);
+    $("price").textContent = price();
+    $("poolMeta").textContent = `pool ${pool.pool.toBase58()} (admin ${pool.admin.toBase58()}), max LTV ${pool.maxLtvBps / 100}%, relayer ${pool.relayer.toBase58().slice(0, 8)}.., relayer fee ${fmt(BigInt(info.minFee))} USDC (your limit ${$("maxFee").value})`;
+    $("events").replaceChildren(...evs.slice().reverse().map(eventRow));
+    $("sync").textContent = `${evs.length} events read at ${new Date().toLocaleTimeString()}`;
+  }
   renderNotes();
-  $("draw").disabled = false;
-  $("deposit").disabled = !wallet;
+  renderWallet();
 }
 
-async function run(label, f) {
-  log(`${label}...`, "busy");
-  try { await f(); await refresh(); } catch (e) { log(`${label}: ${e.message ?? e}`, "err"); console.error(e); }
+// ---------- reading the chain: everything is read first, then shown at once (no partial pool) ----------
+async function readBalances(mint) {
+  if (!wallet) return null;
+  const sol = await rpcRetry(() => connection.getBalance(wallet, "confirmed"));
+  let usdc = null;
+  if (mint) {
+    try { usdc = BigInt((await rpcRetry(() => connection.getTokenAccountBalance(acp.ata(mint, wallet), "confirmed"))).value.amount); }
+    catch (e) { if (/could not find account|Invalid param/i.test(String(e.message))) usdc = 0n; else throw e; }
+  }
+  return { sol, usdc };
 }
+async function readPool(addr) {
+  const p = await acp.loadPool(addr);
+  const e = await acp.events(addr, (d, n) => { $("sync").textContent = `reading the pool history: ${d} of ${n} transactions`; });
+  const b = await readBalances(p.mint).catch(() => null);
+  return { p, e, b };
+}
+const apply = ({ p, e, b }) => { pool = p; evs = e; if (b) bal = b; reconcile(); render(); };
+/** Notes left pending (a lost answer, a postponed check) are settled from the chain: a pending note whose
+ *  commitment is a leaf is usable; a change note in the tree means its withdraw landed, so its parent is spent. */
+function reconcile() {
+  const leaves = new Set(evs.filter((e) => e.name === "NoteCreated").map((e) => BigInt(toHex(e.commitment)).toString()));
+  const here = pool.pool.toBase58();
+  let n = 0;
+  const step1 = notes().map((x) => (validNote(x) && x.pool === here && x.pending && leaves.has(BigInt(x.commitment).toString()) ? (n++, { ...x, pending: false }) : x));
+  const parents = new Set(step1.filter((x) => validNote(x) && x.pool === here && x.parent && !x.pending && leaves.has(BigInt(x.commitment).toString())).map((x) => x.parent));
+  const step2 = step1.map((x) => (validNote(x) && parents.has(x.commitment) && !x.spent ? (n++, { ...x, spent: true }) : x));
+  if (n) { localStorage.setItem("pcp-notes", JSON.stringify(step2)); log(`${n} note${n > 1 ? "s" : ""} settled from the chain (pending or spent)`, "ok"); }
+}
+async function refresh() { apply(await readPool(pool.pool)); }
 
-// The pool address comes from the fund (typed or pasted), never from the relayer. The relayer must be
-// the pool's own relayer, for this pool and this program, or the page refuses to use it.
-$("load").onclick = () => run("load pool", async () => {
-  const want = new web3.PublicKey($("poolAddr").value.trim());
-  const i = await (await fetch($("relayerUrl").value + "/info")).json();
-  const p = await acp.loadPool(want);
+// ---------- actions run one at a time: a click waits for the previous action and its reload (REQ-182) ----------
+let queue = Promise.resolve(), busy = 0;
+const queued = new Set(); // one job per action: a double click does not deposit or draw twice
+function run(action, label, f, { reload = true } = {}) {
+  if (queued.has(action)) return queue;
+  queued.add(action);
+  if (busy) stage(action, "waiting for the previous step to finish...");
+  busy++;
+  const job = queue.then(async () => {
+    msg(action, "");
+    log(`${label}...`, "busy");
+    try { await f(); }
+    catch (e) {
+      console.error(e);
+      const t = friendly(e);
+      log(`${label}: ${t}`, "err", null, String(e?.message ?? e));
+      msg(action, t, /lost the answer|without a transaction signature/.test(t) ? "warn" : "err");
+      if (action === "load") $("sync").textContent = pool ? `the last load failed; showing what was read at the load before` : "";
+      stage(action, "");
+      return;
+    }
+    if (reload && pool) {
+      try { await refresh(); } catch (e) { log(`reload: ${friendly(e)}`, "err"); $("sync").textContent = `reload failed: ${friendly(e)}`; }
+    }
+  }).finally(() => { busy--; queued.delete(action); });
+  queue = job;
+  return job;
+}
+addEventListener("beforeunload", (e) => { if (busy) e.preventDefault(); });
+
+// ---------- handlers ----------
+// The pool address comes from the fund (typed, pasted or a demo pool), never from the relayer. The
+// relayer must serve this pool for this program and be the pool's relayer, or the page refuses it.
+$("load").onclick = () => run("load", "load pool", async () => {
+  const text = $("poolAddr").value.trim();
+  if (!text) throw new Error("paste the pool address first (or pick a demo pool)");
+  let want;
+  try { want = new web3.PublicKey(text); } catch { throw new Error("that is not a Solana address; paste the pool address the fund gave you"); }
+  msg("load", "checking the relayer...", "busy");
+  const i = await relayer("/info");
   if (i.programId !== idl.address) throw new Error(`relayer serves program ${i.programId}, this page is for ${idl.address}`);
   if (i.pool !== want.toBase58()) throw new Error(`relayer serves pool ${i.pool}, not ${want.toBase58()}`);
-  if (i.relayer !== p.relayer.toBase58()) throw new Error("this relayer is not the pool's relayer");
+  msg("load", "reading the pool and its history...", "busy");
+  const data = await readPool(want);
+  if (i.relayer !== data.p.relayer.toBase58()) throw new Error("this relayer is not the pool's relayer");
   info = i;
-});
-$("connect").onclick = async () => {
-  provider = window.phantom?.solana ?? window.solflare ?? window.backpack ?? window.solana;
-  if (!provider) return log("No Solana wallet found (Phantom or Solflare, set to devnet).", "err");
-  await provider.connect(); wallet = provider.publicKey; $("connect").textContent = wallet.toBase58().slice(0, 6) + "..";
-  $("deposit").disabled = !pool;
+  apply(data);
+  msg("load", `pool loaded: ${evs.length} events`, "ok");
+}, { reload: false });
+$("demoPools").onchange = () => { if ($("demoPools").value) $("poolAddr").value = $("demoPools").value; };
+$("copyPool").onclick = async () => {
+  const v = $("poolAddr").value.trim();
+  if (!v) return;
+  try { await navigator.clipboard.writeText(v); $("copyPool").textContent = "Copied"; }
+  catch { $("poolAddr").select(); $("copyPool").textContent = "Press Ctrl+C"; }
+  setTimeout(() => ($("copyPool").textContent = "Copy"), 1500);
 };
-$("deposit").onclick = () => run("deposit", async () => {
-  const amount = parseUsdc($("depAmt").value);
-  pool = await acp.loadPool(pool.pool); // shares are predicted from the freshest pool state
-  const { tx, note } = await acp.depositTx(wallet, pool, amount, `note-${notes().length + 1}`);
-  tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
-  const signed = await provider.signTransaction(tx);
-  // Keep the note secret before anything is sent, so a crash after sending cannot lose it.
-  saveNotes([...notes(), { ...note, pending: true }]);
-  let sig;
-  try { sig = await connection.sendRawTransaction(signed.serialize()); }
-  catch (e) {
-    // Refused in preflight simulation: nothing landed, so the pending note can go.
-    if (/simulation failed/i.test(String(e.message))) saveNotes(notes().filter((n) => n.commitment !== note.commitment));
-    if (/0x1792|SharesMoved/.test(String(e.message) + JSON.stringify(e.logs ?? ""))) throw new Error("the pool changed while you signed (another deposit, repay or withdraw); nothing was taken, try again");
-    throw e;
+
+$("connect").onclick = async () => {
+  try {
+    provider = window.phantom?.solana ?? window.solflare ?? window.backpack ?? window.solana;
+    if (!provider || typeof provider.connect !== "function") {
+      msg("connect", "No Solana wallet found: install Phantom or Solflare (set to devnet) and reload. Borrowers need no wallet.", "err");
+      return;
+    }
+    msg("connect", "waiting for the wallet...", "busy");
+    const r = await provider.connect();
+    const k = provider.publicKey ?? r?.publicKey;
+    if (!k) throw new Error("the wallet gave no address");
+    wallet = new web3.PublicKey(k.toBase58 ? k.toBase58() : String(k));
+    msg("connect", "");
+    log(`wallet ${short(wallet.toBase58())} connected`, "ok");
+    renderWallet();
+    bal = await readBalances(pool?.mint).catch(() => null);
+    renderWallet();
+  } catch (e) {
+    console.error(e);
+    msg("connect", friendly(e), "err");
   }
-  await connection.confirmTransaction(sig, "confirmed");
-  // The program refuses the deposit if the pool moved since the prediction (REQ-155, SharesMoved), so a
-  // landed deposit always matches this note. Still compare with the leaf, as a check of the page itself.
-  const mine = (await acp.events(pool.pool)).find((e) => e.signature === sig && e.name === "NoteCreated");
-  const ok = !!mine && BigInt(toHex(mine.commitment)) === BigInt(note.commitment);
-  saveNotes(notes().map((n) => (n.commitment === note.commitment ? { ...n, pending: !ok } : n)));
-  if (!ok) throw new Error(`deposit ${sig} landed but its leaf is not this note's commitment; keep the downloaded notes`);
-  log(`deposited ${fmt(amount)} USDC, note kept in this browser:`, "ok", sig);
-});
-$("withdraw").onclick = () => run("withdraw", async () => {
-  const all = notes(), mine = all.filter((n) => n.pool === pool.pool.toBase58());
-  const note = mine[Number($("noteSel").value)];
-  const w = parseUsdc($("wdShares").value);
-  const recipient = web3.Keypair.generate();
-  log("making the withdraw proof in this browser...", "busy");
-  const t0 = performance.now();
-  const req = await acp.withdrawRequest(pool, evs, note, w, recipient.publicKey, info, await keys("withdraw"), parseUsdc($("maxFee").value));
-  log(`proof made in ${Math.round(performance.now() - t0)} ms`, "ok");
-  if (!confirm(`Withdraw ${fmt(w)} shares: about ${fmt(req.payout - req.fee)} USDC to a fresh address, relayer fee ${fmt(req.fee)} USDC. Send?`)) throw new Error("cancelled");
-  // Keep the payout key and the change note before sending (pending until the relayer answers).
-  download(`payout-${recipient.publicKey.toBase58().slice(0, 6)}.json`, Array.from(recipient.secretKey));
-  saveNotes([...all, { ...req.changeNote, pending: true }]);
-  const r = await fetch($("relayerUrl").value + "/withdraw", { method: "POST", body: JSON.stringify(req.body) });
-  const j = await r.json();
-  if (!r.ok) throw new Error(String(j.error));
-  saveNotes(notes().map((n) => n.commitment === note.commitment ? { ...n, spent: true } : n.commitment === req.changeNote.commitment ? { ...n, pending: false } : n));
-  log(`withdrew ${fmt(req.payout - req.fee)} USDC to fresh ${recipient.publicKey.toBase58().slice(0, 8)}.. (key downloaded), relayer fee ${fmt(req.fee)}:`, "ok", j.sig);
-});
-$("draw").onclick = () => run("draw", async () => {
-  const cred = JSON.parse($("cred").value), att = JSON.parse($("att").value);
-  const amount = parseUsdc($("drawAmt").value), rate = Number($("rate").value);
-  const payout = web3.Keypair.generate();
-  log("making the draw proof in this browser...", "busy");
-  const t0 = performance.now();
-  const body = await acp.drawRequest(pool, cred, att, amount, rate, payout.publicKey, await keys("draw"));
-  log(`proof made in ${Math.round(performance.now() - t0)} ms`, "ok");
-  // Keep the payout key before sending: the loan is paid to it.
-  download(`loan-payout-${payout.publicKey.toBase58().slice(0, 6)}.json`, Array.from(payout.secretKey));
-  const r = await fetch($("relayerUrl").value + "/draw", { method: "POST", body: JSON.stringify(body) });
-  const j = await r.json();
-  if (!r.ok) throw new Error(String(j.error));
-  log(`drew ${fmt(amount)} USDC to fresh ${payout.publicKey.toBase58().slice(0, 8)}.. (key downloaded):`, "ok", j.sig);
-});
+};
+$("disconnect").onclick = async () => {
+  try { await provider?.disconnect?.(); } catch {}
+  wallet = null; bal = null; provider = null;
+  log("wallet disconnected", "");
+  renderWallet();
+};
+
+$("deposit").onclick = () => {
+  const text = $("depAmt").value;
+  return run("deposit", "deposit", async () => {
+    const amount_ = amount(text, "deposit amount");
+    if (!wallet) throw new Error("connect a wallet first");
+    stage("deposit", "preparing your note...");
+    const fresh = await acp.loadPool(pool.pool); // shares are predicted from the freshest pool state
+    const { tx, note } = await acp.depositTx(wallet, fresh, amount_, `note-${notes().length + 1}`);
+    const bh = await rpcRetry(() => connection.getLatestBlockhash("confirmed"));
+    tx.recentBlockhash = bh.blockhash;
+    stage("deposit", "waiting for wallet signature...");
+    const signed = await provider.signTransaction(tx);
+    // Keep the note secret before anything is sent, so a crash after sending cannot lose it.
+    saveNotes([...notes(), { ...note, pending: true }]);
+    stage("deposit", "sending...");
+    let sig;
+    try { sig = await connection.sendRawTransaction(signed.serialize()); }
+    catch (e) {
+      // Refused in preflight simulation: nothing landed, so the pending note can go.
+      if (/simulation failed/i.test(String(e.message))) saveNotes(notes().filter((n) => n.commitment !== note.commitment));
+      if (/0x1792|SharesMoved/.test(String(e.message) + JSON.stringify(e.logs ?? ""))) throw new Error("the pool changed while you signed (another deposit, repay or withdraw); nothing was taken, try again");
+      throw e;
+    }
+    stage("deposit", "confirming...", "busy", sig);
+    const c = await connection.confirmTransaction({ signature: sig, ...bh }, "confirmed");
+    if (c.value.err) {
+      saveNotes(notes().filter((n) => n.commitment !== note.commitment));
+      throw new Error(`the deposit failed on-chain (${JSON.stringify(c.value.err)}); nothing was taken`);
+    }
+    // The program refuses the deposit if the pool moved since the prediction (REQ-155, SharesMoved), so a
+    // landed deposit always matches this note. Still compare with the leaf, as a check of the page itself.
+    let mine;
+    try { mine = (await acp.txEvents(pool.pool, sig)).find((e) => e.name === "NoteCreated"); }
+    catch (e) {
+      stage("deposit", "confirmed; the note's leaf check is postponed (the RPC is busy), so it stays pending until a reload settles it", "ok", sig);
+      log(`deposited ${fmt(amount_)} USDC, note kept in this browser (pending until a reload checks its leaf):`, "ok", sig);
+      return;
+    }
+    const ok = !!mine && BigInt(toHex(mine.commitment)) === BigInt(note.commitment);
+    saveNotes(notes().map((n) => (n.commitment === note.commitment ? { ...n, pending: !ok } : n)));
+    if (!ok) throw new Error(`deposit ${sig} landed but its leaf is not this note's commitment; keep the downloaded notes`);
+    selC = note.commitment;
+    renderNotes();
+    stage("deposit", `confirmed: deposited ${fmt(amount_)} USDC, note kept in this browser`, "ok", sig);
+    log(`deposited ${fmt(amount_)} USDC, note kept in this browser:`, "ok", sig);
+  });
+};
+
+$("noteSel").onchange = () => { selC = poolNotes()[Number($("noteSel").value)]?.commitment ?? null; renderNotes(); };
+$("withdraw").onclick = () => {
+  const idx = $("noteSel").value, text = $("wdShares").value, feeText = $("maxFee").value;
+  const picked = idx === "" ? null : poolNotes()[Number(idx)]?.commitment ?? null, pickedPool = pool?.pool.toBase58();
+  return run("withdraw", "withdraw", async () => {
+    if (pool?.pool.toBase58() !== pickedPool) throw new Error("the pool changed after you clicked; choose the note again");
+    const note = poolNotes().find((n) => n.commitment === picked);
+    if (!note || note.spent || note.pending) throw new Error("choose an unspent note first");
+    const w = amount(text, "shares to withdraw");
+    if (w > BigInt(note.shares)) throw new Error(`this note has ${fmt(note.shares)} shares; enter at most that`);
+    let maxFee;
+    try { maxFee = parseUsdc(feeText); } catch { throw new Error("set the highest relayer fee you accept (Advanced), for example 0.5"); }
+    const recipient = web3.Keypair.generate();
+    stage("withdraw", "making the proof in this browser...");
+    log("making the withdraw proof in this browser...", "busy");
+    const t0 = performance.now();
+    let req;
+    try { req = await acp.withdrawRequest(pool, evs, note, w, recipient.publicKey, info, await keys("withdraw"), maxFee); }
+    catch (e) {
+      if (!/reload the pool/.test(String(e.message))) throw e;
+      await refresh(); // the pool moved since the last read: read it again once and prove against that
+      req = await acp.withdrawRequest(pool, evs, note, w, recipient.publicKey, info, await keys("withdraw"), maxFee);
+    }
+    log(`proof made in ${Math.round(performance.now() - t0)} ms`, "ok");
+    stage("withdraw", "waiting for your OK...");
+    if (!confirm(`Withdraw ${fmt(w)} shares from ${note.label}: about ${fmt(req.payout - req.fee)} USDC to a fresh address, relayer fee ${fmt(req.fee)} USDC. Send?`)) throw new Error("cancelled by you; nothing was sent");
+    // Keep the payout key and the change note before sending (pending until the relayer answers).
+    download(`payout-${recipient.publicKey.toBase58().slice(0, 6)}.json`, Array.from(recipient.secretKey));
+    saveNotes([...notes(), { ...req.changeNote, pending: true, parent: note.commitment }]);
+    stage("withdraw", "the relayer is sending it...");
+    const j = await relayer("/withdraw", req.body);
+    saveNotes(notes().map((n) => n.commitment === note.commitment ? { ...n, spent: true } : n.commitment === req.changeNote.commitment ? { ...n, pending: false } : n));
+    stage("withdraw", `confirmed: about ${fmt(req.payout - req.fee)} USDC to fresh ${short(recipient.publicKey.toBase58())} (payout key downloaded)`, "ok", j.sig);
+    log(`withdrew ${fmt(req.payout - req.fee)} USDC to fresh ${recipient.publicKey.toBase58().slice(0, 8)}.. (key downloaded), relayer fee ${fmt(req.fee)}:`, "ok", j.sig);
+  });
+};
+
+const parseJsonBox = (text, what, from) => {
+  const v = text.trim();
+  if (!v) throw new Error(`paste the ${what} JSON (${from}) first`);
+  try { return JSON.parse(v); } catch { throw new Error(`the ${what} is not valid JSON; paste the whole file (${from})`); }
+};
+$("draw").onclick = () => {
+  const credText = $("cred").value, attText = $("att").value, amtText = $("drawAmt").value, rateText = $("rate").value;
+  return run("draw", "draw", async () => {
+    const cred = parseJsonBox(credText, "KYC credential", "from the fund admin");
+    const att = parseJsonBox(attText, "attestation", "from the attestor");
+    const amt = amount(amtText, "loan amount");
+    const rate = Number(rateText);
+    if (!Number.isInteger(rate) || rate <= 0) throw new Error("enter the rate in basis points, for example 900 for 9%");
+    const payout = web3.Keypair.generate();
+    stage("draw", "making the proof in this browser...");
+    log("making the draw proof in this browser...", "busy");
+    const t0 = performance.now();
+    const body = await acp.drawRequest(pool, cred, att, amt, rate, payout.publicKey, await keys("draw"));
+    log(`proof made in ${Math.round(performance.now() - t0)} ms`, "ok");
+    // Keep the payout key before sending: the loan is paid to it.
+    download(`loan-payout-${payout.publicKey.toBase58().slice(0, 6)}.json`, Array.from(payout.secretKey));
+    stage("draw", "the relayer is checking and sending it...");
+    const j = await relayer("/draw", body);
+    stage("draw", `confirmed: ${fmt(amt)} USDC to fresh ${short(payout.publicKey.toBase58())} (payout key downloaded)`, "ok", j.sig);
+    log(`drew ${fmt(amt)} USDC to fresh ${payout.publicKey.toBase58().slice(0, 8)}.. (key downloaded):`, "ok", j.sig);
+  });
+};
+
 $("exportNotes").onclick = () => download("private-credit-notes.json", notes());
-$("importNotes").onchange = async (e) => saveNotes([...notes(), ...JSON.parse(await e.target.files[0].text())]);
-renderNotes();
+$("importNotes").onchange = async (e) => {
+  try {
+    const got = JSON.parse(await e.target.files[0].text());
+    if (!Array.isArray(got)) throw new Error("not a notes file");
+    const have = new Set(notes().map((n) => n.commitment));
+    const fresh = got.filter((n) => validNote(n) && !have.has(n.commitment));
+    const bad = got.filter((n) => !validNote(n)).length;
+    saveNotes([...notes(), ...fresh]);
+    msg("notes", `imported ${fresh.length} new notes${bad ? `; skipped ${bad} that are not notes of this page` : ""}`, bad ? "warn" : "ok");
+  } catch (err) { msg("notes", `could not import: ${friendly(err)}`, "err"); }
+  e.target.value = "";
+};
+for (const id of ["depAmt", "wdShares", "drawAmt", "rate", "cred", "att"]) $(id).addEventListener("input", renderHints);
+
+// Tabs: arrow keys move between them; the observer panel stays rendered while hidden.
+const tabs = [...document.querySelectorAll("[role=tab]")];
+const showTab = (t) => {
+  for (const x of tabs) {
+    const on = x === t, p = $(`panel-${x.dataset.p}`);
+    x.setAttribute("aria-selected", String(on)); x.tabIndex = on ? 0 : -1;
+    if (x.dataset.p === "observe") { p.classList.toggle("off", !on); p.inert = !on; } else p.hidden = !on;
+  }
+};
+tabs.forEach((t, i) => {
+  t.onclick = () => showTab(t);
+  t.onkeydown = (e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; showTab(n); n.focus(); } };
+});
+render();
 </script>
 </body>
 </html>
