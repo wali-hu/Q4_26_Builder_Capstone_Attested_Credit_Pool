@@ -542,6 +542,7 @@ the demo.
 
 50 program and rule requirements (REQ-101 to REQ-155), 10 circuit requirements (REQ-160 to REQ-169), 6 privacy
 requirements (REQ-170 to REQ-175): 66 in total (REQ-155 added 6 Dec). Adversarial and CU tests come on top.
+Web page v2.1 (section 10): 9 more, REQ-180 to REQ-188, tested in headless Chromium and Node, not in the program.
 
 ## 9. Decisions (approved 3 Dec 2026)
 
@@ -584,3 +585,72 @@ Original questions:
   auditor can detect a missing note. OK, or use a v0 transaction with a lookup table instead?
 - Q4. Encrypted notes are written by the client and not proven correct in the circuit; the auditor's
   reconciliation (REQ-174) catches wrong share totals. In-circuit encryption is future work. OK?
+
+## 10. Web page v2.1 (approved 8 Dec 2026)
+
+Why: the first Phantom test on devnet (6 Dec) failed to load pool 2 with HTTP 429 from the public devnet RPC
+(it allows about 10 `getTransaction` in a burst; the page sends one per pool transaction, 11 for pool 2). The
+owner also asked for a dark theme and a better page. The program does not change. Tests run in headless
+Chromium (`scripts/v2/browser-check.ts`) and in Node (`scripts/v2/web-check.ts`) against a local validator.
+
+**REQ-180 Light and dark theme.** A theme switch with Light, Dark and System. System follows
+`prefers-color-scheme`. The choice is kept in localStorage and applied before first paint (no flash).
+- must succeed: switch to Dark, reload, the page is still dark; with System and an emulated dark OS the page is dark.
+- must succeed: body text, muted text, buttons and the error and success colours reach a WCAG AA contrast of
+  at least 4.5:1 on their background in both themes (computed from the CSS in the test).
+- must fail: a colour written outside the theme variables (the test scans the stylesheet for hex or rgb values
+  outside the `:root` and dark theme blocks).
+
+**REQ-181 RPC that survives the public rate limit.** Reading the pool's events paces `getTransaction` calls and
+waits and retries on 429 (backoff, up to a time limit). The RPC URL can be set in the page (kept in localStorage);
+`?rpc=` still works.
+- must succeed: a pool with 30 transactions loads through a test RPC proxy that answers 429 after 10
+  `getTransaction` per 10 s; the observer table shows all 30.
+- must fail: when the proxy refuses for longer than the limit, the page shows one readable error ("the RPC is
+  rate limiting; set a dedicated RPC") and keeps the previous pool data; it never shows a partial event list, and
+  withdraw stays refused (the existing tree count check).
+
+**REQ-182 Clear steps and state.** The page shows three steps: 1 wallet, 2 pool, 3 action (Investor, Borrower,
+Observer as tabs). A disabled button says why (for example "connect a wallet first", "load the pool first").
+- must succeed: before connect, the deposit button is disabled and shows "connect a wallet first"; after connect
+  and load it is enabled.
+- must fail: an action started while the pool is reloading after the previous one waits for the reload (the
+  "events show 5 notes, the tree holds 6" case seen on 6 Dec cannot be reached by clicking).
+
+**REQ-183 Readable progress and errors.** Each action shows its stage (proving, waiting for wallet, sending,
+confirmed) with the explorer link at the end. Errors appear as a short message near the action and in the
+activity log; raw JSON-RPC bodies only in the log's details.
+- must succeed: a deposit shows "waiting for wallet", then "confirmed" with a link.
+- must fail: a 429 or a relayer error is never shown only as raw JSON.
+- must fail: Draw with an empty or half-pasted KYC or attestation box says which box is wrong ("paste the KYC
+  credential JSON"), not "Unexpected end of JSON input" (seen on 8 Dec).
+
+**REQ-184 Wallet panel.** After connect the header shows the short address, SOL and pool USDC balance, the
+cluster, and a Disconnect button.
+- must succeed: balances match the chain after a deposit (USDC down by the amount).
+- must fail: no Solana wallet installed gives "install Phantom or Solflare (devnet)" and no exception.
+
+**REQ-185 Pool address.** The pool field starts empty with a "Demo pools" list (pool 1 and pool 2 from
+DEVNET-v2.md) and a copy button; the relayer check stays.
+- must succeed: choosing pool 2 with pool 2's relayer loads.
+- must fail: a pool that is not the relayer's pool is refused (unchanged message).
+
+**REQ-186 Small screens.** At 375 px width the page is one column and has no horizontal scroll.
+- must succeed: `document.documentElement.scrollWidth <= innerWidth` at 375 px, in both themes.
+
+**REQ-187 No safety regressions.** Text from the relayer, the chain or files is still set as text only; the fee
+limit, confirm dialog, notes kept before sending and the SharesMoved message stay.
+- must succeed: web-check 14/14 and the existing browser-check 6/6 still pass.
+
+**REQ-188 Relayer survives a short RPC failure.** Before it signs, the relayer retries a failed RPC read
+(network error or 429, for example `getLatestBlockhash`) a few times with backoff. Seen on 8 Dec: one draw failed
+with "failed to get recent blockhash: TypeError: fetch failed".
+- must succeed: with a test RPC proxy that drops the first `getLatestBlockhash`, a draw still lands.
+- must fail: a send whose result is unknown is never sent again with a new blockhash; the relayer answers
+  "status unknown, check <signature>" (a second draw with the same attestation is refused on-chain anyway).
+
+Style (owner's choice, 8 Dec): dark first, purple accent in the spirit of a wallet app (own colours and layout,
+no copied assets or branding); Light and System stay available (REQ-180).
+
+Process: before code, a static mockup (light and dark, desktop and 375 px) is rendered in headless Chromium and
+shown to the owner. No bundler or framework is added; the page stays one HTML file plus `client.bundle.js`.
