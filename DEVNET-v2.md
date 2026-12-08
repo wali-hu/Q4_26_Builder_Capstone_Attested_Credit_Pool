@@ -205,6 +205,22 @@ before the one above, both before anything was sent: an empty credential box gav
 "Unexpected end of JSON input" (SPEC-v2 REQ-183), and once the relayer's `getLatestBlockhash` call failed with
 "fetch failed" (no retry in the relayer, SPEC-v2 REQ-188). The same attestation then drew normally.
 
+## Second manual run with Phantom (web page v2.1, pool 2, 8 Dec 2026)
+
+The new page (SPEC-v2 section 10) with the same Phantom wallet, RPC Helius devnet, run by the owner: connect,
+load pool 2, deposit, withdraw from that note, draw. All three transactions are `finalized`, no error; signers
+and USDC moves read back with `getTransaction`.
+
+| Step | Signer | What moved | CU (whole tx / program) | Transaction |
+|---|---|---|---|---|
+| deposit 20 USDC (Phantom signs) | the investor's wallet `BDRA3j...PjpG` | wallet -20, pool +20 USDC | 41,764 / 41,464 | [`912FunL2...`](https://explorer.solana.com/tx/912FunL2aSmUnWtt2UF7g6qDiLDug8fqcteA942z2Sheg6B3HKNDYgxFi9bNXkKwsNZNwYn4gLQ3oC7bTj19FTj?cluster=devnet) |
+| withdraw 5 of 19.305019 shares, proved in the browser | relayer `Gpngrfe3...` | pool -5.18, fresh `EbKJRL...apP5` +5.08, relayer fee +0.1 | 164,292 / 150,624 | [`62BGUR7b...`](https://explorer.solana.com/tx/62BGUR7bdCZrGBNGrEsNXqM6Y61tSzAYozJfMMcNRUgsPLkqvA5Fa5hdkUe3bpAPRZ1RTCB4zDK6K9YGuS4uvzLA?cluster=devnet) |
+| draw 50 USDC at 900 bps, collateral 100, proved in the browser | relayer `Gpngrfe3...` | pool -50, fresh `wHtNyx...HQ48` +50 | 153,225 / 136,557 | [`22e2mq8z...`](https://explorer.solana.com/tx/22e2mq8zsjnP6EdUfm4JedtSsMvPdYeRrmPyQvsTqqUiuwGzDyUDLZXjhUFN9mip3MLYK868ctsKvUG7aJvB22dG?cluster=devnet) |
+
+The investor's wallet signs only the deposit; the withdraw and the draw are signed by the relayer alone. The
+page's note cards showed the spent note and the 14.305019-share change note; the observer table shows the new
+NoteCreated, NoteSpent, LoanDrawn and LoanNotePosted rows. No failed attempt this time.
+
 ## Reproduce
 
 ```bash

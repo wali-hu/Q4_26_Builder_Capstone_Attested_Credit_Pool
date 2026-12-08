@@ -329,7 +329,7 @@ else stop adding. v1 frozen at tag `v1.0-public`.
 | 3. Circuits + trusted setup + VKs in Rust | done: 13/13 circuit tests (3 Dec) |
 | 4. Program, adversarial tests, CU | done: 55/55 spec + 8/8 adversarial; draw tx 135,678 CU / 1,072 B, withdraw 155,724 CU / 1,144 B |
 | 5. Relayer, viewing key, auditor script | done: full flow green on a local validator |
-| 6. Browser prover | bundle verified in Node (14/14); page in headless Chromium 6/6, 3 runs (6 Dec); Phantom click-through on devnet is manual |
+| 6. Browser prover | bundle verified in Node (14/14); page in headless Chromium 6/6, 3 runs (6 Dec); Phantom click-through on devnet done 8 Dec; page v2.1 (section 10) 22/22 spec tests, 3 runs (8 Dec) |
 | 7. Devnet + DEVNET-v2.md + observer view | done 3 Dec: SBPF v3 program EXB4g...UftjJ, full private flow green on devnet (17 steps, all finalized), observer view |
 | 8. Fresh review, fix, merge to main | review done 3 Dec; off-chain findings fixed and verified; program-level findings wait for your decision; merge after |
 | 9. README, diagram, DECK, VIDEO_SCRIPT | done 3 Dec (README v2 + v1, architecture-v2, deck, script); browser run done 6 Dec |
@@ -480,3 +480,23 @@ number `expected_shares` mein bhejta hai aur program kehta hai: mera hisaab tumh
 - Owner's verdict on the page: works, but the look is poor and there is no dark theme. Draft section 10 in
   SPEC-v2 (REQ-180 to 188), waiting for approval.
 
+
+### 8 Dec 2026 (web page v2.1, SPEC-v2 section 10)
+- Section 10 (REQ-180 to REQ-188) approved with the style "purple dark, in the spirit of a wallet app"; mockup
+  approved. Tests first: `scripts/v2/ui-spec.ts`, 22 tests, failing run 19 FAIL / 3 PASS (the 3 were guards).
+- BUILD: new `web/v2/index.html` (themes, steps, tabs, wallet panel, per-action stages and messages, one
+  action at a time), `client.mjs` (429 retry and pacing, complete event list or an error, `txEvents`),
+  `lib.ts` `send` (blockhash read retried, the transaction sent once, "status unknown, check <sig>").
+  ui-spec 22/22 on the first full run. The tests were not edited.
+- VERIFY, local validator:
+  - e2e `--pool 2` and `--pool 3` with the new `send`: exit 0, replay refused `0 AccountAlreadyInUse`.
+  - devnet-negative `--pool 2` (simulation): 9/9.
+  - Adversarial browser probe (scratch, not in the repo): 11/11 after fixes. Found and fixed: a deposit
+    above u64 wrapped to 1 base unit; a half-typed or bad RPC URL threw; a double click queued two jobs.
+  - Independent review (fresh subagent, spec + diff only): no high findings; 4 medium, 4 low, 2 nits, all
+    fixed (RPC change during a job, withdraw picked its note by index, pending notes never settled, a bad
+    import could break the notes view, raw 429 text, no pacing). Re-run after fixes: ui-spec 22/22.
+- Open: devnet check of the new page with Phantom (owner); each load still reads the whole history (no
+  cache), so a large pool on the public RPC loads slowly; an RPC without full history cannot be used.
+- Owner's devnet run of the v2.1 page with Phantom (DEVNET-v2.md, second manual run): deposit `912FunL2`,
+  withdraw `62BGUR7b`, draw `22e2mq8z`, all finalized, no failed attempt.

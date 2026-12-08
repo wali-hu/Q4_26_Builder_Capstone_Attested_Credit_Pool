@@ -164,3 +164,23 @@ Spike program `programs/zk_probe` (never deployed) + `zk/probe/probe.circom` (6 
 - web/v2/index.html: `run()` awaits the action, whose last step logs the success line, and only then
   `refresh()`. So the success line shows before `evs` and `pool` are fresh; a script (or a fast user) must wait
   for the new transaction in the events table before the next action.
+
+## 8 Dec 2026 (web page v2.1, SPEC-v2 section 10)
+
+- `solana-test-validator` keeps 10,000 shreds by default (`--limit-ledger-size`) and drops old transactions. The
+  page rebuilds the note tree from every pool transaction, so on a long local run it refused a withdraw ("events
+  show 63 notes, the tree holds 63" with early leaves missing). Local runs use `--limit-ledger-size 50000000`.
+  The same holds for any RPC without full history: the page then refuses (safe), it does not prove wrong.
+- web3.js 1.98.4 `Connection`: derives the websocket from the RPC port + 1; retries HTTP 429 itself unless
+  `disableRetryOnRateLimit: true`, which makes the call throw "429 Too Many Requests: <body>". The page sets it
+  and retries in `rpcRetry` (1 s doubling to 8 s, 45 s per call), then one readable error.
+- `new Connection("h")` throws ("Endpoint URL must start with `http:` or `https:`"). The page applies the RPC
+  field only on `change` and only for a complete http(s) URL; a bad `?rpc=` or saved value falls back to devnet.
+- `zk.le64` (zk/client/core.mjs) keeps the low 64 bits silently: `le64(2^64 + 1)` gives `1`. `parseUsdc` now
+  refuses anything above u64 before it reaches an instruction.
+- `innerText` of a `display:none` element is its `textContent` (table cells are not separated by tabs). The
+  observer panel is hidden by clipping plus `inert`, so it stays rendered and reads as a table.
+- ui-spec REQ-180 e regex quirk: two theme blocks directly after each other are not both seen (the first match
+  consumes the `}` the second needs). The page puts `html { color-scheme }` between them. The test is unchanged.
+- Relayer `send` (scripts/v2/lib.ts): the signature is known before sending, so a lost answer gives "status
+  unknown, check <sig>" and nothing is sent again; only the blockhash read is retried (REQ-188).

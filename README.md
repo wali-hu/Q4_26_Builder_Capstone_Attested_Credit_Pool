@@ -128,6 +128,7 @@ node --test --test-concurrency=1 zk/test/*.test.mjs            # 13 circuit + 4 
 | full flow on devnet (`scripts/v2/e2e.ts`), first binary and upgraded binary | all steps finalized, audit ok (both runs) |
 | browser bundle run in Node (`scripts/v2/web-check.ts`, local validator), incl. 6 relayer and client refusals | 14/14 |
 | the page in headless Chromium (`scripts/v2/browser-check.ts`, local validator, test wallet object): deposit, withdraw with its confirm dialog, draw, payout keys downloaded | 6/6, 3 runs |
+| web page v2.1 spec (`scripts/v2/ui-spec.ts`, SPEC-v2 section 10, REQ-180 to REQ-188): light/dark theme and contrast, RPC rate limit (test proxy that answers 429), clear steps and errors, wallet panel, 375 px screens, relayer RPC retry without a second send | 22/22, 3 runs |
 | refusals simulated against the deployed v3 binary (`scripts/v2/devnet-negative.ts`), incl. 2 for REQ-155 | 9/9 |
 
 The spec tests were written before the code, from [docs/SPEC-v2.md](docs/SPEC-v2.md), and never edited to make code
