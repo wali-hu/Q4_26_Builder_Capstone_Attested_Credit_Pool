@@ -3,7 +3,7 @@
  * instruction builders, event reading and proving. Secrets (note secrets, KYC secrets, viewing key)
  * live in ~/.config/solana/acp-demo/v2/, never in the repo.
  */
-import { AnchorProvider, BN, EventParser, Program, Wallet } from "@anchor-lang/core";
+import { AnchorProvider, BN, EventParser, Program, Wallet, utils } from "@anchor-lang/core";
 import { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import {
   ComputeBudgetProgram,
@@ -15,8 +15,8 @@ import {
   SYSVAR_INSTRUCTIONS_PUBKEY,
   SystemProgram,
   Transaction,
+  SendTransactionError,
   TransactionInstruction,
-  sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import nacl from "tweetnacl";
 import * as fs from "fs";
@@ -129,22 +129,49 @@ export function explain(e: any, logs: string[] = []): string {
   return (logs.find((l) => /Error|failed/.test(l)) ?? text.split("\n")[0]).slice(0, 300);
 }
 
-/** Sends one legacy transaction; the first signer pays. Returns the signature or throws. */
+/** True for a failure to reach the RPC or a rate limit (worth one more try), not an answer from it. */
+const isTransient = (e: any) => /fetch failed|ECONNRESET|ECONNREFUSED|socket hang up|other side closed|ETIMEDOUT|UND_ERR|429|Too many requests/i.test(String(e?.message ?? e) + String(e?.cause?.message ?? "") + String(e?.cause?.code ?? ""));
+
+/**
+ * Sends one legacy transaction; the first signer pays. Returns the signature or throws (REQ-188).
+ * Reads (the blockhash) are retried on a network error or a 429. The transaction itself is sent ONCE:
+ * its signature is known before sending, so if the answer is lost the error says "status unknown,
+ * check <sig>" instead of sending again (a second send of a draw could land twice in a new blockhash).
+ */
 export async function send(ctx: Ctx, label: string, ixs: TransactionInstruction[], signers: Keypair[]): Promise<{ sig: string; size: number }> {
   const tx = new Transaction().add(...ixs);
   tx.feePayer = signers[0].publicKey;
-  tx.recentBlockhash = (await ctx.connection.getLatestBlockhash("confirmed")).blockhash;
+  let bh: { blockhash: string; lastValidBlockHeight: number } | undefined;
+  for (let i = 0; !bh; i++) {
+    try { bh = await ctx.connection.getLatestBlockhash("confirmed"); }
+    catch (e) { if (i >= 3 || !isTransient(e)) throw new Error(`${label}: could not read a blockhash: ${String((e as any)?.message ?? e)}`); await new Promise((r) => setTimeout(r, 500 * 2 ** i)); }
+  }
+  tx.recentBlockhash = bh.blockhash;
   tx.sign(...signers);
-  const size = tx.serialize().length;
+  const raw = tx.serialize();
+  const size = raw.length;
+  const sig = utils.bytes.bs58.encode(tx.signature!);
+  const unknown = (e: any) => new Error(`${label}: status unknown, check ${sig} (${String(e?.message ?? e).slice(0, 120)}); not sent again`);
   try {
-    const sig = await sendAndConfirmTransaction(ctx.connection, tx, signers, { commitment: "confirmed" });
-    console.log(`  ok  ${label} (${size} bytes)  ${explorerTx(sig)}`);
-    return { sig, size };
+    await ctx.connection.sendRawTransaction(raw, { preflightCommitment: "confirmed" });
   } catch (e: any) {
-    let logs: string[] = [];
-    if (typeof e.getLogs === "function") logs = (await e.getLogs(ctx.connection).catch(() => [])) ?? [];
+    // An RPC answer (preflight refusal) is a SendTransactionError, also from another copy of web3.js.
+    if (!(e instanceof SendTransactionError || e?.name === "SendTransactionError")) throw unknown(e); // no answer: it may have landed
+    const logs: string[] = e.logs ?? (await e.getLogs?.(ctx.connection)?.catch(() => [])) ?? [];
     throw new Error(`${label} refused: ${explain(e, logs)}`);
   }
+  let res;
+  try {
+    res = await ctx.connection.confirmTransaction({ signature: sig, ...bh }, "confirmed");
+  } catch (e) {
+    throw unknown(e);
+  }
+  if (res.value.err) {
+    const t = await ctx.connection.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }).catch(() => null);
+    throw new Error(`${label} refused: ${explain({ message: JSON.stringify(res.value.err) }, t?.meta?.logMessages ?? [])}`);
+  }
+  console.log(`  ok  ${label} (${size} bytes)  ${explorerTx(sig)}`);
+  return { sig, size };
 }
 
 // ---------- instruction builders (every account named, nothing resolved implicitly) ----------
