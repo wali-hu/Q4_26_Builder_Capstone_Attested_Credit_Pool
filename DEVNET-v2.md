@@ -189,6 +189,22 @@ limits we set (400,000 CU requested for a draw).
 
 Wallet cost of the second run: 0.003764475 SOL (the actors still had SOL from the first run).
 
+## Manual run with Phantom (web page, pool 2, 8 Dec 2026)
+
+The owner clicked through `web/v2/index.html` with a Phantom wallet (`BDRA3j...PjpG`) on devnet, RPC Helius devnet
+(the public RPC answered 429 on load, see SPEC-v2 REQ-181). All three transactions are `finalized`, no error.
+
+| Step | Signer | What moved | CU | Transaction |
+|---|---|---|---|---|
+| deposit 20 USDC (Phantom signs) | the investor's wallet | wallet -20, pool +20 USDC | 41,764 | [`5YzLCS9z...`](https://explorer.solana.com/tx/5YzLCS9zr2Vsq7qPkLZCJsgxEkdinjeNu4RCzSptoGnaGHaFXDPRANv2Dp73a32FocLchBTxn59KCJ8ZExNMxXaW?cluster=devnet) |
+| withdraw 5 shares, proved in the browser | relayer `Gpngrfe3...` | pool -5.18, fresh `26K28FC4...` +5.08, relayer fee +0.1 | 159,791 | [`pqeShsi4...`](https://explorer.solana.com/tx/pqeShsi4M7y4bmJZc6AxL343V8W5jSGFxc7XNEZQK58z9CatEYpXxGPhenZntRskTHQm2vxiFZjr1YPf1LAu4A5?cluster=devnet) |
+| draw 50 USDC, proved in the browser | relayer `Gpngrfe3...` | pool -50, fresh `2hAco8Q2...` +50 | 151,725 | [`538nQeXP...`](https://explorer.solana.com/tx/538nQeXPC4zbhaQsjtdYutnq9BArsJgbZDsA966yV3RPms6mznyEqWUMmPrmjhjfGX4iioiYeX25MYSvzMui43yG?cluster=devnet) |
+
+Also seen: Cancel in the withdraw confirm dialog sent nothing (`withdraw: cancelled`). Two draw attempts failed
+before the one above, both before anything was sent: an empty credential box gave the raw parser message
+"Unexpected end of JSON input" (SPEC-v2 REQ-183), and once the relayer's `getLatestBlockhash` call failed with
+"fetch failed" (no retry in the relayer, SPEC-v2 REQ-188). The same attestation then drew normally.
+
 ## Reproduce
 
 ```bash

@@ -329,10 +329,10 @@ else stop adding. v1 frozen at tag `v1.0-public`.
 | 3. Circuits + trusted setup + VKs in Rust | done: 13/13 circuit tests (3 Dec) |
 | 4. Program, adversarial tests, CU | done: 55/55 spec + 8/8 adversarial; draw tx 135,678 CU / 1,072 B, withdraw 155,724 CU / 1,144 B |
 | 5. Relayer, viewing key, auditor script | done: full flow green on a local validator |
-| 6. Browser prover | bundle verified in Node (8/8); real-browser run pending (Chromium needs libnss3) |
+| 6. Browser prover | bundle verified in Node (14/14); page in headless Chromium 6/6, 3 runs (6 Dec); Phantom click-through on devnet is manual |
 | 7. Devnet + DEVNET-v2.md + observer view | done 3 Dec: SBPF v3 program EXB4g...UftjJ, full private flow green on devnet (17 steps, all finalized), observer view |
 | 8. Fresh review, fix, merge to main | review done 3 Dec; off-chain findings fixed and verified; program-level findings wait for your decision; merge after |
-| 9. README, diagram, DECK, VIDEO_SCRIPT | done 3 Dec (README v2 + v1, architecture-v2, deck, script); browser run still needs libnss3 |
+| 9. README, diagram, DECK, VIDEO_SCRIPT | done 3 Dec (README v2 + v1, architecture-v2, deck, script); browser run done 6 Dec |
 
 ### 2 to 3 Dec 2026
 - Tagged main as `v1.0-public` (pushed), created `v2-privacy` (pushed).
@@ -449,3 +449,34 @@ program alag shares deta aur note leaf se match na karta, yani investor apna pai
 number `expected_shares` mein bhejta hai aur program kehta hai: mera hisaab tumhare se alag hai to kuch mat karo
 (6034). Paisa kabhi phansta nahi, bas dobara sign karna padta hai. Test pehle likha, fail dekha, phir ek line ka
 `require!` lagaya, phir devnet par upgrade aur dono cases simulate kiye."
+
+### 6 Dec 2026 (browser run)
+- Chromium for the page check needed `libnss3` (installed) and `libasound.so.2`. The second came from the Ubuntu
+  noble package `libasound2t64` 1.2.11-1build2, extracted to a scratch folder and passed with `LD_LIBRARY_PATH`
+  (no system change).
+- `scripts/v2/browser-check.ts` brought up to date with the page: the pool address is typed into the page, the
+  withdraw `confirm()` is accepted through the DevTools Protocol and its text printed, the payout key downloads
+  are checked on disk, notes in localStorage are checked after deposit and withdraw.
+- Two bugs in the check itself, not in the page, found and fixed:
+  1. It clicked "Load pool" before the module script had set the handlers (the 2 MB bundle loads after
+     `solanaWeb3`); now it waits for the handler.
+  2. The draw wait matched "drew" inside "withdrew", so the old draw PASS did not prove the draw. Now it waits
+     for a log line that starts with the word, fails on the page's error line, and waits for that transaction in
+     the observer table (and for `LoanDrawn 50 USDC`).
+- Local validator (Agave 3.0.13, SBPF v2 build): `e2e.ts --pool 1` green, then the page check 6/6 in 3 runs;
+  auditor afterwards `ok: true`, no errors (outstanding 300 = 100 from e2e + 4 draws of 50 by the page).
+- Seen on the way (page behaviour, not changed): the page logs "deposited" before its `refresh()` reloads the
+  events. A withdraw clicked in that second is refused with "events show 5 notes, the tree holds 6: reload the
+  pool". Safe (no proof, nothing sent), only a UX point.
+- Not covered: a real wallet extension. The check injects `window.solana` with a local demo key.
+
+### 8 Dec 2026 (manual Phantom run on devnet)
+- Owner's click-through of the page with Phantom, pool 2, Helius devnet RPC: deposit, withdraw cancel, withdraw,
+  draw. Three transactions finalized; signers and USDC moves checked with `getTransaction` (DEVNET-v2.md).
+- Public devnet RPC: "Load pool" got HTTP 429 (11 `getTransaction` calls in a burst; a replay from WSL: 10 ok,
+  the 11th 429). Draft rule REQ-181.
+- Draw failures before the successful one: empty credential box (raw "Unexpected end of JSON input", REQ-183)
+  and one relayer `getLatestBlockhash` "fetch failed" (REQ-188). Nothing was sent in either case.
+- Owner's verdict on the page: works, but the look is poor and there is no dark theme. Draft section 10 in
+  SPEC-v2 (REQ-180 to 188), waiting for approval.
+
