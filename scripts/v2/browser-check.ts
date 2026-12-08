@@ -2,7 +2,8 @@
  * Drives web/v2/index.html in a real headless Chromium (DevTools Protocol, no extra library) against
  * a LOCAL validator: deposit (a test wallet object signs with the local demo investor key), a
  * withdraw proved in the page and sent through the relayer, and a draw proved in the page.
- * Local only: it injects a local demo key into the page. Needs: local validator with the e2e pool,
+ * Local only: it injects a local demo key into the page. Needs: local validator with the e2e pool
+ * (`--limit-ledger-size 50000000`: the page rebuilds the tree from every pool transaction),
  * `python3 -m http.server 8080` at the repo root, the relayer on :8787, Chromium at $CHROME.
  * The pool address is typed into the page (as a user would); the withdraw confirm dialog is accepted
  * through the DevTools Protocol, and the downloaded payout keys are checked on disk.
@@ -29,6 +30,8 @@ async function main() {
   const downloads = path.join(tmp, "downloads");
   fs.mkdirSync(downloads);
   const dialogs: string[] = [];
+  // Never attach to a browser left over from an earlier run (its localStorage would leak into this one).
+  if (await fetch("http://127.0.0.1:9333/json/version").then(() => true, () => false)) throw new Error("port 9333 is in use (an old Chromium?); stop it first");
   const chrome = spawn(CHROME, ["--headless=new", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=9333", `--user-data-dir=${path.join(tmp, "profile")}`, "about:blank"], { stdio: "ignore" });
   try {
     let targets: any[] = [];
