@@ -97,6 +97,8 @@
   .why { font-size:12px; color:var(--muted); margin-top:6px; text-align:center; min-height:1em; }
   details { margin-top:12px; } summary { cursor:pointer; color:var(--muted); font-size:13px; }
   .buttons { display:flex; flex-wrap:wrap; gap:12px; margin-top:16px; }
+  .demo { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:12px 14px; margin:0 0 16px; border-radius:14px; border:1px dashed var(--accent); background:var(--accent-soft); }
+  .demo .field { width:120px; } .demo p { flex-basis:100%; margin:0; font-size:12.5px; color:var(--muted); }
 
   /* stats */
   .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:16px; }
@@ -219,6 +221,8 @@
         <div class="gap"><label class="lbl" for="rpcUrl">RPC (kept in this browser only; a dedicated RPC avoids the public rate limit)</label>
           <div class="field"><input id="rpcUrl" class="mono" spellcheck="false" autocomplete="off"></div>
           <div class="msg" id="msg-rpc" role="status"></div></div>
+        <div class="gap"><label class="lbl" for="issuerUrl">Demo issuer (local stand-in for the fund admin and the attestor; demo only)</label>
+          <div class="field"><input id="issuerUrl" class="mono" value="http://127.0.0.1:8788" spellcheck="false" autocomplete="off"></div></div>
       </details>
       <div class="msg" id="msg-load" role="status"></div>
       <div class="stats">
@@ -268,6 +272,12 @@
 
       <div class="panel" id="panel-borrow" role="tabpanel" aria-labelledby="tab-borrow" hidden>
         <h2>Draw a private loan</h2><p class="sub muted small">No wallet needed. Your KYC secret stays here; the relayer signs; the loan goes to a fresh address.</p>
+        <div class="demo" id="demoRow" hidden>
+          <button type="button" class="btn ghost small" id="demoKyc">Get demo KYC credential</button>
+          <div class="field"><input id="demoCollateral" value="100" inputmode="decimal" aria-label="Demo collateral"><span class="unit">USDC</span></div>
+          <button type="button" class="btn ghost small" id="demoAtt">Get demo attestation</button>
+          <p>Demo issuer: a local stand-in for the fund admin (gives a demo borrower's KYC credential) and the attestor (signs the collateral). In a real fund these come from them, not from a button.</p>
+        </div>
         <div class="row two">
           <div><label class="lbl" for="cred">KYC credential (from the fund admin) <span class="chip" id="credChip">empty</span></label><textarea id="cred" spellcheck="false" placeholder='{"k": "...", "kycRoot": "...", "kycPath": [...], "kycIdx": [...]}'></textarea></div>
           <div><label class="lbl" for="att">Attestation (from the attestor) <span class="chip" id="attChip">empty</span></label><textarea id="att" spellcheck="false" placeholder='{"collateral": "...", "attSalt": "...", "attCommitment": "0x..", "message": "0x..", "signature": "0x..", "attestor": "0x.."}'></textarea></div>
@@ -329,7 +339,7 @@
         integrity="sha384-I45YF+S0YGWIolUyTksLk9TNtTqaDgZg8e6T1OoBoJvvFmphqYNIPZw3Kl0TkZNN"
         crossorigin="anonymous"></script>
 <script type="module">
-import { makeClient, fmt, parseUsdc, toHex, rpcRetry, RATE_LIMIT_MSG } from "./client.bundle.js";
+import { makeClient, fmt, parseUsdc, toHex, rpcRetry, RATE_LIMIT_MSG, zk } from "./client.bundle.js";
 const web3 = window.solanaWeb3;
 const $ = (id) => document.getElementById(id);
 const idl = await (await fetch("./idl.json")).json();
@@ -366,13 +376,10 @@ const onRpc = () => {
   if ((v || DEVNET) !== rpc) { useRpc(v); msg("rpc", pool ? "RPC changed: load the pool again to read it from the new RPC." : "RPC saved in this browser.", pool ? "warn" : "ok"); }
 };
 $("rpcUrl").addEventListener("change", onRpc);
-{
-  const q = new URLSearchParams(location.search).get("rpc");
-  if (q && q === rpc && !isLocal(rpc) && new URL(rpc).host !== "api.devnet.solana.com")
-    msg("page", `This page reads the chain through the RPC named in its link (${new URL(rpc).host}). Use it only if you trust whoever gave you the link.`, "warn");
-}
 
-let info = null, pool = null, evs = [], wallet = null, provider = null, bal = null, selC = null;
+let info = null, pool = null, evs = [], wallet = null, provider = null, bal = null, selC = null, newest = null;
+/** USDC base units as a short display value with 2 decimals (rounded), for hints and note cards (REQ-192). */
+const usd2 = (v) => { const c = (BigInt(v) + 5_000n) / 10_000n; return `${fmt((c / 100n) * 1_000_000n)}.${(c % 100n).toString().padStart(2, "0")}`; };
 
 // ---------- text helpers: anything from the relayer, the chain or a file is only ever set as text ----------
 const short = (s) => `${s.slice(0, 4)}...${s.slice(-4)}`;
@@ -381,6 +388,12 @@ const txAnchor = (sig) => { const a = document.createElement("a"); a.target = "_
 const put = (el, text, cls, sig) => { if (!el) return; el.className = `${el.className.split(" ")[0]} ${cls}`.trim(); el.textContent = text; if (sig) { el.append(" "); el.append(txAnchor(sig)); } };
 const msg = (action, text, cls = "", sig = null) => put($(`msg-${action}`), text, cls, sig);
 const stage = (action, text, cls = "busy", sig = null) => put($(`stage-${action}`), text, cls, sig);
+// A ?rpc from a link is named in a warning (after msg exists: a const used before its line throws).
+{
+  const q = new URLSearchParams(location.search).get("rpc");
+  if (q && q === rpc && !isLocal(rpc) && new URL(rpc).host !== "api.devnet.solana.com")
+    msg("page", `This page reads the chain through the RPC named in its link (${new URL(rpc).host}). Use it only if you trust whoever gave you the link.`, "warn");
+}
 // Activity: one div per line; errors are "<action>: <message>"; a link is always the end of its line.
 const log = (text, cls = "", sig = null, raw = "") => {
   const d = document.createElement("div");
@@ -479,7 +492,7 @@ function renderNotes() {
     const g = document.createElement("span"); g.className = "grow";
     const t = document.createElement("b"); t.textContent = `${fmt(n.shares)} shares`;
     const sub = document.createElement("div"); sub.className = "small muted";
-    sub.textContent = n.label + (pool && pool.shares ? ` · about ${fmt((BigInt(n.shares) * pool.value) / pool.shares)} USDC` : "");
+    sub.textContent = n.label + (pool && pool.shares ? ` · about ${usd2((BigInt(n.shares) * pool.value) / pool.shares)} USDC` : "");
     g.append(t, sub);
     const chip = document.createElement("span"); chip.className = `chip ${n.spent ? "" : n.pending ? "warn" : "ok"}`;
     chip.textContent = n.spent ? "spent" : n.pending ? "pending" : "unspent";
@@ -500,7 +513,7 @@ function renderHints() {
   $("depHint").textContent = d;
   $("deposit").textContent = d ? `Deposit ${fmt(parseUsdc($("depAmt").value))} USDC` : "Deposit";
   let w = "";
-  try { if (pool && info && pool.shares) { const s = parseUsdc($("wdShares").value); if (s > 0n) { const p = (s * pool.value) / pool.shares, f = BigInt(info.minFee); w = `About ${fmt(p)} USDC, relayer fee ${fmt(f)}, you receive about ${fmt(p > f ? p - f : 0n)} USDC at a fresh address.`; } } } catch {}
+  try { if (pool && info && pool.shares) { const s = parseUsdc($("wdShares").value); if (s > 0n) { const p = (s * pool.value) / pool.shares, f = BigInt(info.minFee); w = `About ${usd2(p)} USDC, relayer fee ${fmt(f)}, you receive about ${usd2(p > f ? p - f : 0n)} USDC at a fresh address.`; } } } catch {}
   $("wdHint").textContent = w;
   $("drawHint").textContent = pool ? `Up to ${pool.maxLtvBps / 100}% of the attested collateral.` : "";
   const r = Number($("rate").value);
@@ -554,13 +567,34 @@ async function readBalances(mint) {
   }
   return { sol, usdc };
 }
-async function readPool(addr) {
+/** Reads the pool and its events. `full: false` (the reload after an action) reads only the signatures newer
+ *  than the newest one already read; if the notes then disagree with the tree, it reads everything (REQ-191). */
+async function readPool(addr, { full = true } = {}) {
+  const progress = (d, n) => { $("sync").textContent = `reading the pool history: ${d} of ${n} transactions`; };
   const p = await acp.loadPool(addr);
-  const e = await acp.events(addr, (d, n) => { $("sync").textContent = `reading the pool history: ${d} of ${n} transactions`; });
+  let e, nw;
+  if (!full && newest && pool && pool.pool.equals(addr)) {
+    const h = await acp.history(addr, { until: newest, onProgress: progress });
+    e = [...evs, ...h.events]; nw = h.newest;
+    const tree = await acp.loadTree(p);
+    if (e.filter((x) => x.name === "NoteCreated").length !== tree.nextIndex) {
+      log("the short reload did not match the tree; reading the whole history", "");
+      const f = await acp.history(addr, { onProgress: progress });
+      e = f.events; nw = f.newest;
+    }
+  } else {
+    const f = await acp.history(addr, { onProgress: progress });
+    e = f.events; nw = f.newest;
+  }
   const b = await readBalances(p.mint).catch(() => null);
-  return { p, e, b };
+  return { p, e, b, nw };
 }
-const apply = ({ p, e, b }) => { pool = p; evs = e; if (b) bal = b; reconcile(); render(); };
+const apply = ({ p, e, b, nw }) => {
+  pool = p; evs = e; newest = nw ?? null; if (b) bal = b;
+  reconcile(); render();
+  msg("load", `pool up to date: ${evs.length} events, read at ${new Date().toLocaleTimeString()}`, "ok"); // REQ-192
+  void checkIssuer();
+};
 /** Notes left pending (a lost answer, a postponed check) are settled from the chain: a pending note whose
  *  commitment is a leaf is usable; a change note in the tree means its withdraw landed, so its parent is spent. */
 function reconcile() {
@@ -572,7 +606,7 @@ function reconcile() {
   const step2 = step1.map((x) => (validNote(x) && parents.has(x.commitment) && !x.spent ? (n++, { ...x, spent: true }) : x));
   if (n) { localStorage.setItem("pcp-notes", JSON.stringify(step2)); log(`${n} note${n > 1 ? "s" : ""} settled from the chain (pending or spent)`, "ok"); }
 }
-async function refresh() { apply(await readPool(pool.pool)); }
+async function refresh() { apply(await readPool(pool.pool, { full: false })); }
 
 // ---------- actions run one at a time: a click waits for the previous action and its reload (REQ-182) ----------
 let queue = Promise.resolve(), busy = 0;
@@ -596,7 +630,10 @@ function run(action, label, f, { reload = true } = {}) {
       return;
     }
     if (reload && pool) {
-      try { await refresh(); } catch (e) { log(`reload: ${friendly(e)}`, "err"); $("sync").textContent = `reload failed: ${friendly(e)}`; }
+      try { await refresh(); } catch (e) {
+        log(`reload: ${friendly(e)}`, "err"); $("sync").textContent = `reload failed: ${friendly(e)}`;
+        msg("load", `the reload after this step failed; the figures are from the read before. ${friendly(e)}`, "warn"); // REQ-192
+      }
     }
   }).finally(() => { busy--; queued.delete(action); });
   queue = job;
@@ -623,6 +660,48 @@ $("load").onclick = () => run("load", "load pool", async () => {
   apply(data);
   msg("load", `pool loaded: ${evs.length} events`, "ok");
 }, { reload: false });
+
+// ---------- demo issuer (REQ-190): shown only when it answers for the loaded pool ----------
+const issuerUrl = () => $("issuerUrl").value.trim().replace(/\/+$/, "");
+async function checkIssuer() {
+  let ok = false;
+  try {
+    const r = await fetch(`${issuerUrl()}/info`, { signal: AbortSignal.timeout(3000) });
+    const j = await r.json();
+    ok = r.ok && j?.demo === true && !!pool && j.pool === pool.pool.toBase58();
+  } catch {}
+  $("demoRow").hidden = !ok;
+}
+$("issuerUrl").addEventListener("change", () => void checkIssuer());
+async function issuer(path, body) {
+  let r;
+  try { r = await fetch(issuerUrl() + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined); }
+  catch { throw new Error(`could not reach the demo issuer at ${issuerUrl()}`); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`the demo issuer refused: ${String(j?.error ?? `HTTP ${r.status}`).replace(/<[^>]*>/g, "")}`);
+  return j;
+}
+$("demoKyc").onclick = async () => {
+  try {
+    const cred = await issuer("/kyc/1");
+    $("cred").value = JSON.stringify(cred, null, 1);
+    renderHints();
+    msg("draw", "demo KYC credential of borrower 1 filled in", "ok");
+  } catch (e) { msg("draw", friendly(e), "err"); }
+};
+$("demoAtt").onclick = async () => {
+  try {
+    let cred;
+    try { cred = JSON.parse($("cred").value); } catch { throw new Error("get or paste the KYC credential first: the attestation is for that borrower"); }
+    if (!cred?.k) throw new Error("get or paste the KYC credential first: the attestation is for that borrower");
+    await zk.initPoseidon();
+    const borrowerId = toHex(zk.be32(zk.borrowerId(BigInt(cred.k))));
+    const att = await issuer("/attest", { borrowerId, collateral: $("demoCollateral").value.trim() || "100" });
+    $("att").value = JSON.stringify(att, null, 1);
+    renderHints();
+    msg("draw", `demo attestation filled in: collateral ${fmt(att.collateral)} USDC, signed by the attestor for this pool (one use)`, "ok");
+  } catch (e) { msg("draw", friendly(e), "err"); }
+};
 $("demoPools").onchange = () => { if ($("demoPools").value) $("poolAddr").value = $("demoPools").value; };
 $("copyPool").onclick = async () => {
   const v = $("poolAddr").value.trim();

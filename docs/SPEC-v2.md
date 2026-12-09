@@ -654,3 +654,82 @@ no copied assets or branding); Light and System stay available (REQ-180).
 
 Process: before code, a static mockup (light and dark, desktop and 375 px) is rendered in headless Chromium and
 shown to the owner. No bundler or framework is added; the page stays one HTML file plus `client.bundle.js`.
+
+## 11. Demo and submission readiness (approved 8 Dec 2026, owner's blanket approval)
+
+Why: the owner's v2.1 run on devnet (8 Dec) worked, but a draw still needed two terminal commands (KYC
+credential, attestation) and the page server (`python3 -m http.server`) lists the whole repo, `.git` included.
+The capstone brief (due 14 Dec 04:59 PKT) asks for tests passing on devnet with a screenshot in the README, and a
+demo of under 5 minutes. The program does not change. Local tests: `scripts/v2/demo-spec.ts` (local validator).
+
+**REQ-189 One command for the local demo.** `npm run demo` (`scripts/v2/demo.ts`) starts in one process the
+page server on 127.0.0.1:8080, the pool's relayer on 127.0.0.1:8787 and the demo issuer (REQ-190) on
+127.0.0.1:8788, prints the page URL and stops all three on Ctrl+C. The page server serves only `web/v2/` and
+`zk/keys/`; `/` redirects to `/web/v2/`.
+- must succeed: `/web/v2/`, `/web/v2/client.bundle.js` and `/zk/keys/withdraw_final.zkey` answer 200; `/` redirects.
+- must fail: `/.git/config`, `/package.json`, `/scripts/v2/lib.ts`, `/web/v2/../../.git/HEAD` (also
+  percent-encoded) and `/zk/` answer 404; no directory listing anywhere.
+
+**REQ-190 Demo issuer from the page.** A local stand-in for the fund admin and the attestor, only on
+127.0.0.1 and only when started with `--demo-issuer` (`npm run demo` sets it). `GET /kyc/<1|2>` returns that
+demo borrower's KYC credential; `POST /attest {borrowerId, collateral}` returns a fresh attestation for the
+relayer's pool, signed by the attestor key. The Borrow tab shows "Get demo KYC credential" and "Get demo
+attestation" only when the issuer answers, and fills the boxes; pasting JSON works as before.
+- must succeed: on a local validator, the two buttons fill both boxes and a draw of 50 USDC at 900 bps lands
+  (LoanDrawn row in the observer table).
+- must fail: issuer not running: the buttons are hidden and a pasted credential and attestation still draw.
+- must fail: a request with another Origin than the page is refused (no CORS header, 403); a borrower other than
+  1 or 2, a collateral that is not a positive USDC amount within u64, or a borrowerId that is not 32-byte hex
+  gives 400; there is no pool parameter (it never signs for another pool).
+
+**REQ-191 Lighter reload after an action.** "Load pool" reads the whole history (REQ-181 unchanged). The
+reload after an action reads only signatures newer than the newest one already read and appends their
+events; if the NoteCreated count then differs from the tree's next index, it reads the whole history instead.
+- must succeed: after a deposit through the test proxy, the reload sends at most 2 `getTransaction` calls and the
+  observer table equals the chain's events.
+- must fail: when the proxy hides the newest signature once, the incremental list disagrees with the tree and the
+  page falls back to a full read; the table still equals the chain.
+
+**REQ-192 Status that stays true.** After any reload, `#msg-load` gives the current event count; note cards show
+USDC values with 2 decimals.
+- must succeed: after a deposit, `#msg-load` names the same count as the `#events` rows.
+- must fail: a note worth 19.9999994 USDC is not shown as "19.999999" (it shows "20.00").
+
+**REQ-193 Devnet tests without spending SOL.** `npm run test:devnet -- --pool <id>` runs on the deployed program
+and pool: the refusal checks by simulation (`devnet-negative.ts`) and read-only checks (program account
+executable and owned by the upgradeable loader; vault USDC at least `idle`; tree next index equals the
+NoteCreated events; each loan's `note_posted` flag matches its LoanNotePosted events, at most one per loan, and
+there is one loan account per LoanDrawn). Loans without a posted note are listed on an INFO line, not as a FAIL:
+e2e leaves "sme-2" without a note on purpose so that the auditor flags it (section 9, Q3; changed 8 Dec 2026 with
+the owner's approval). It prints PASS or FAIL lines and a summary, and exits 1 on any FAIL. Its output is the
+screenshot in the README.
+- must succeed: on a local validator with an e2e pool, every line PASS, exit 0.
+- must fail: pointed at a pool id with no pool, it prints FAIL lines and exits 1 (no crash, no stack trace).
+
+## 12. No loan without its note (approved 8 Dec 2026, owner's blanket approval)
+
+Why: the relayer sends `draw_loan` and `post_loan_note` as two transactions. In REQ-188 b the draw lands, its
+answer is lost, the relayer rightly does not send it again, and then it never posts the note (shown by the
+failing run of REQ-194 a: no note within 30 s). The fund admin cannot see such a loan with the viewing key.
+(e2e's loan "sme-2" has no note on purpose, so that the auditor flags it; that is not this bug.) The program already allows one note per loan (`note_posted`, REQ-133), so posting again
+is safe. The program does not change. Local tests: `scripts/v2/note-spec.ts` (local validator).
+
+**REQ-194 The relayer posts every reviewed loan note.** Before it sends a draw, the relayer writes the
+reviewed encrypted note to a journal file in the demo state folder (one file per pool), keyed by the loan
+commitment. It removes the entry when the loan's `note_posted` is true, or when no loan exists 2 minutes after
+the entry was written (the draw can no longer land), or at once when the draw is refused. It checks the journal
+when it starts and every 5 seconds, and posts the note of any loan that exists without one. A draw that landed
+is answered 200 with its signature even if the note could not be posted yet.
+Journal file: `relayer-notes-<pool address>.json` in `ACP_V2_DIR`, a JSON object
+`{ "<0x loan commitment>": { "note": "<0x encrypted note>", "at": <ms since 1970> } }`. Closing the relayer's
+HTTP server stops its journal loop.
+- must succeed a: a draw whose sendTransaction answer is lost (answer "status unknown", draw sent once, REQ-188
+  b unchanged) has its LoanNotePosted within 30 s, and the journal entry is gone.
+- must succeed b: a draw that lands while the answer to its `post_loan_note` is lost is answered 200 with the
+  draw signature; the note is on chain within 30 s and no second `post_loan_note` is sent.
+- must succeed c: a relayer that starts with a journal entry for a loan that exists without a note posts it
+  within 30 s.
+- must fail d: an entry for a loan that does not exist and is older than 2 minutes is dropped and nothing is
+  sent.
+- must fail e: a draw the program refuses (attestation signed by another key) leaves no journal entry and sends
+  no `post_loan_note`.

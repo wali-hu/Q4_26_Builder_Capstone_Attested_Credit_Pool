@@ -86,14 +86,23 @@ export function makeClient(web3, idl, connection) {
    *  a rate limit; the list is complete or the call throws (never a partial list, REQ-181).
    *  `onProgress(done, total)` is called after each transaction. */
   async function events(pool, onProgress) {
-    const sigs = [];
+    return (await history(pool, { onProgress })).events;
+  }
+
+  /**
+   * Events of the pool's transactions newer than `until` (all of them without `until`), oldest first, and
+   * `newest`: the newest signature seen (failed transactions included), to pass as `until` next time (REQ-191).
+   */
+  async function history(pool, { until, onProgress } = {}) {
+    const all = [];
     for (let before; ;) {
-      const page = await rpcRetry(() => connection.getSignaturesForAddress(pool, { before, limit: 1000 }, "confirmed"), "signatures");
-      sigs.push(...page.filter((x) => !x.err));
+      const page = await rpcRetry(() => connection.getSignaturesForAddress(pool, { before, until, limit: 1000 }, "confirmed"), "signatures");
+      all.push(...page);
       if (page.length < 1000) break;
       before = page[page.length - 1].signature;
     }
-    sigs.reverse();
+    const newest = all.length ? all[0].signature : until;
+    const sigs = all.filter((x) => !x.err).reverse();
     // Pacing: as fast as the RPC allows until its first 429, then one getTransaction a second (the
     // public devnet limit is per 10 s), so a long history loads at a steady rate instead of in bursts.
     const pace = { gapMs: 0 };
@@ -103,7 +112,7 @@ export function makeClient(web3, idl, connection) {
       out.push(...(await txEvents(pool, signature, blockTime, pace)));
       onProgress?.(i + 1, sigs.length);
     }
-    return out;
+    return { events: out, newest };
   }
 
   /** Program events of one transaction for `pool`. The transaction must exist: a missing one is read
@@ -233,5 +242,5 @@ export function makeClient(web3, idl, connection) {
     };
   }
 
-  return { programId, ata, loadPool, loadTree, events, txEvents, leavesOf, sharesFor, depositTx, withdrawRequest, drawRequest };
+  return { programId, ata, loadPool, loadTree, events, history, txEvents, leavesOf, sharesFor, depositTx, withdrawRequest, drawRequest };
 }
