@@ -130,6 +130,21 @@ node --test --test-concurrency=1 zk/test/*.test.mjs            # 13 circuit + 4 
 | the page in headless Chromium (`scripts/v2/browser-check.ts`, local validator, test wallet object): deposit, withdraw with its confirm dialog, draw, payout keys downloaded | 6/6, 3 runs |
 | web page v2.1 spec (`scripts/v2/ui-spec.ts`, SPEC-v2 section 10, REQ-180 to REQ-188): light/dark theme and contrast, RPC rate limit (test proxy that answers 429), clear steps and errors, wallet panel, 375 px screens, relayer RPC retry without a second send | 22/22, 3 runs |
 | refusals simulated against the deployed v3 binary (`scripts/v2/devnet-negative.ts`), incl. 2 for REQ-155 | 9/9 |
+| demo and submission readiness (`scripts/v2/demo-spec.ts`, SPEC-v2 section 11, REQ-189 to REQ-193): one-command demo, page server that serves only the page and the proving keys, demo issuer buttons, lighter reload, devnet checks | 11/11, 2 runs |
+| no loan without its note (`scripts/v2/note-spec.ts`, SPEC-v2 section 12, REQ-194): the relayer journals the reviewed loan note and posts it after a lost answer or a restart | 7/7 (5 spec + 2 added after review); spec cases 5/5 in 3 runs |
+
+### Tests on devnet
+
+`npm run test:devnet -- --pool 2` checks the deployed program and demo pool 2 without spending SOL: the
+program account (executable, owned by the upgradeable loader), the vault against the pool's books, the note tree
+against the NoteCreated events, each loan's note flag against its LoanNotePosted events, and 9 refusals
+simulated against the deployed binary. Set `RPC_URL` to a dedicated RPC if the public one rate limits.
+
+Run on 9 Dec 2026 against devnet pool 2: 14 passed, 0 failed (the 429 lines are the public RPC's rate limit,
+retried by web3.js; the INFO line is e2e's loan "sme-2", left without a note on purpose for the auditor).
+
+![npm run test:devnet on devnet pool 2: 14 passed, 0 failed](docs/devnet-tests.png)
+
 
 The spec tests were written before the code, from [docs/SPEC-v2.md](docs/SPEC-v2.md), and never edited to make code
 pass. The adversarial tests add garbage proofs, a draw proof used as a withdraw proof, another pool's tree, forged
@@ -138,15 +153,20 @@ loan accounts, share-math overflow and a foreign auditor grant.
 ## Demo (v2)
 
 ```bash
-npx tsx scripts/v2/e2e.ts --pool <new id>          # whole flow on devnet, funder ~/.config/solana/turbin3.json
-npx tsx scripts/v2/observer.ts <pool address>       # what anyone can see
-npx tsx scripts/v2/relayer.ts serve                 # relayer HTTP for the web page (port 8787)
-npm run web:v2                                      # http://127.0.0.1:8080/web/v2/
+npm run demo        # page server, relayer and demo issuer in one process; open http://127.0.0.1:8080/web/v2/
 ```
 
-The web page (`web/v2/index.html`) makes the proofs in the browser: deposit with a wallet (notes kept in the
-browser), withdraw through the relayer, and a borrower draw from a KYC credential (`scripts/v2/kyc.ts`) and an
-attestation (`scripts/v2/attest.ts`).
+Everything else happens in the page (`web/v2/index.html`), which makes the proofs in the browser: deposit with a
+wallet (notes kept in the browser), withdraw through the relayer, and a borrower draw. On the Borrow tab, "Get
+demo KYC credential" and "Get demo attestation" fill the two boxes from the demo issuer, a local stand-in for the
+fund admin and the attestor (only on 127.0.0.1, only for the relayer's pool). Pasting the JSON of
+`scripts/v2/kyc.ts` and `scripts/v2/attest.ts` works as before. The page server serves only `web/v2/` and
+`zk/keys/`. Ctrl+C stops all three.
+
+```bash
+npx tsx scripts/v2/e2e.ts --pool <new id>          # whole flow on devnet, funder ~/.config/solana/turbin3.json
+npx tsx scripts/v2/observer.ts <pool address>       # what anyone can see
+```
 
 `scripts/v2/browser-check.ts` drives that page in a real headless Chromium against a local validator. It injects
 a test wallet object signed by a local demo key, so it checks the page, the in-browser proofs and the relayer,
@@ -189,6 +209,20 @@ but not a wallet extension: a click-through with Phantom on devnet is still a ma
 10. **The exact devnet binary is not in the LiteSVM tests.** Devnet accepts only SBPF v3 for new programs, and
    LiteSVM 0.10 cannot load the new v3 format, so the 64 tests run on the SBPF v2 build of the same source; the
    devnet runs and `scripts/v2/devnet-negative.ts` (9 simulated refusals) exercise the v3 binary.
+11. **The page needs an RPC with the pool's full history.** It rebuilds the note tree from every pool
+   transaction. The public devnet RPC rate limits `getTransaction` (HTTP 429); the page then slows to one call a
+   second and loads a large pool slowly. Set a dedicated RPC (for example a free Helius devnet key) under
+   Advanced. An RPC that drops old transactions makes the page refuse to prove (safe, not wrong).
+12. **Compute units differ between runs.** Mostly because a transaction may also create the payout token account
+   (withdraw 146,261 CU on 6 Dec; 164,292 on 8 Dec, which also created it), and a little per proof (the draw's
+   program part 135,057 on 6 Dec, 136,557 on 8 Dec). Draw and withdraw stay under the 400,000 the relayer requests
+   (DEVNET-v2.md).
+13. **The demo issuer is for a demo only.** Anyone who can reach it gets a demo borrower's KYC secret. It listens
+   only on 127.0.0.1, answers only the page's origin and a 127.0.0.1 or localhost Host (no DNS rebinding), and is
+   off unless started with `--demo-issuer`. It signs with the pool's real attestor key, any collateral, so run it
+   only against a demo pool.
+14. **The loan note journal is a local file.** If the relayer's machine is lost between a draw and its note, that
+   loan has no note; the auditor flags every such loan (`note_posted = false`).
 
 # v1: Attested Credit Pool (public)
 

@@ -184,3 +184,24 @@ Spike program `programs/zk_probe` (never deployed) + `zk/probe/probe.circom` (6 
   consumes the `}` the second needs). The page puts `html { color-scheme }` between them. The test is unchanged.
 - Relayer `send` (scripts/v2/lib.ts): the signature is known before sending, so a lost answer gives "status
   unknown, check <sig>" and nothing is sent again; only the blockhash read is retried (REQ-188).
+
+## 8 Dec 2026 (demo readiness and loan notes, SPEC-v2 sections 11 and 12)
+
+- A top-level `const` used before its line throws (temporal dead zone): the page called `msg(...)` for the
+  `?rpc` warning above `const msg = ...`, so any link with a non-local, non-devnet `?rpc` stopped the whole page
+  script (no pool load, no buttons). Found by the adversarial probe (L8); the warning block now sits after the
+  helpers. The probe also clears its exception list per case, which hid it before.
+- e2e draws loan "sme-2" without posting its note on purpose (`scripts/v2/e2e.ts:129`), so that the auditor
+  flags it. A check "every LoanDrawn has a note" therefore fails on every e2e pool, devnet pool 2 included.
+  `devnet-check` instead compares each loan's `note_posted` with its LoanNotePosted events and lists loans
+  without a note on an INFO line.
+- `post_loan_note` refuses a second note (`NotePosted`, REQ-133) and only the pool's relayer may call it, so a
+  relayer can safely retry it. The relayer journals the reviewed note before the draw (REQ-194).
+- A relayer that runs out of SOL fails with the system program's custom error 1 ("Transfer: insufficient
+  lamports ..."), which `explain()` printed as "refused: 1". It now says "an account that pays fees or rent has too little SOL".
+  Each draw creates a payout token account (about 0.002 SOL of rent), so many local test draws drain the
+  relayer key; `solana airdrop` on the local validator refills it.
+- Node `http.Server.close()` emits "close" only after kept-alive sockets end (the relayer keeps them 65 s), so
+  the relayer stops its journal loop when `close()` is called, not on the event.
+- Chrome sends no Origin header for a no-cors `<script src>` load; the demo issuer therefore also sends
+  `x-content-type-options: nosniff`, so its JSON cannot be run as a script by another site.

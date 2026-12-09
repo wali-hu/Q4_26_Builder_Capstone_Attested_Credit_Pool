@@ -500,3 +500,30 @@ number `expected_shares` mein bhejta hai aur program kehta hai: mera hisaab tumh
   cache), so a large pool on the public RPC loads slowly; an RPC without full history cannot be used.
 - Owner's devnet run of the v2.1 page with Phantom (DEVNET-v2.md, second manual run): deposit `912FunL2`,
   withdraw `62BGUR7b`, draw `22e2mq8z`, all finalized, no failed attempt.
+
+### 8 Dec 2026 (demo readiness, SPEC-v2 sections 11 and 12)
+- Section 11 (REQ-189 to REQ-193) under the owner's blanket approval: `npm run demo` (page server for
+  `web/v2/` and `zk/keys/` only, relayer, demo issuer with "Get demo KYC credential" and "Get demo attestation"
+  on the Borrow tab), lighter reload after an action, 2-decimal note values, `npm run test:devnet`.
+  Tests first: `scripts/v2/demo-spec.ts`, failing run 0/11. One harness bug in the new test (selector quotes in
+  the click helper), fixed with the owner's approval; the assertions are unchanged.
+- `devnet-check` found loans without a note. Cause: e2e's "sme-2" (on purpose, for the auditor). The owner
+  approved changing the REQ-193 check to "note_posted matches the LoanNotePosted events" plus an INFO line.
+- Section 12 (REQ-194): the relayer lost the loan note when a draw's answer was lost (REQ-188 b). Tests first:
+  `scripts/v2/note-spec.ts`, failing run 1/5 (the pass was a guard). Fix: a journal of reviewed notes and a
+  loop that posts them. 5/5, two runs.
+- VERIFY (local validator, clean pool 4): demo-spec 11/11, ui-spec 22/22, note-spec 5/5, devnet-check 14/0.
+  Adversarial: demo server and issuer checks all pass (added `nosniff` and a 10 s request timeout to the
+  issuer); browser probe 14/14 after adding L5 and L8, which found the `?rpc` page crash (fixed).
+  The relayer error for an empty SOL balance is now readable.
+- Independent review (fresh subagent, spec sections 11 and 12 + diff only): 1 high, 1 medium, the rest low
+  or nit. Fixed: a second /draw for the same loan could delete the pending note of a landed loan (high, now
+  refused and the entry kept; test REQ-194 f added); notes over 256 bytes now refused before the draw (test g);
+  a post whose answer was lost is not sent again while the cluster knows it; an unreadable journal is moved
+  aside, not overwritten; the issuer checks the Host header (DNS rebinding), refuses a borrowerId above the
+  field modulus; the page server survives a read error and gives a clear message for a port in use; a missing
+  pool id stops the demo with a message; `/web/v2` redirects; `devnet-check` needs no wallet, creates no key and
+  re-reads once on a racing mismatch; a failed reload no longer leaves "pool up to date" on screen.
+- Final run after the fixes (local validator, pool 4): ui-spec 22/22, demo-spec 11/11, note-spec 7/7, browser
+  probe 14/14, demo server checks 31/31, devnet-check 14 PASS 0 FAIL (1 of 23 loans without a note: sme-2).
+- 9 Dec: the owner ran `npm run test:devnet -- --pool 2` on devnet: 14 passed, 0 failed (screenshot in the README). `npm run demo` on devnet: page, relayer and demo issuer started, pool 2 loaded (18 events), demo buttons shown.
