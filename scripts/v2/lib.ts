@@ -121,6 +121,9 @@ export async function clockNow(connection: Connection): Promise<bigint> {
 const ERRORS = new Map<number, string>((idl as any).errors.map((e: any) => [e.code, e.name]));
 export function explain(e: any, logs: string[] = []): string {
   const text = [e?.message ?? String(e), ...(e?.logs ?? []), ...logs].join("\n");
+  // The system program's "custom error 1" is not ours: say plainly that a paying account is out of SOL.
+  const low = /insufficient lamports[^\n]*/i.exec(text) ?? /Attempt to debit an account but found no record of a prior credit/i.exec(text);
+  if (low) return `an account that pays fees or rent has too little SOL (${low[0].slice(0, 120)})`;
   const m = /custom program error: 0x([0-9a-f]+)/i.exec(text) ?? /"Custom":\s*(\d+)/.exec(text);
   if (m) {
     const code = m[0].includes("0x") ? parseInt(m[1], 16) : Number(m[1]);

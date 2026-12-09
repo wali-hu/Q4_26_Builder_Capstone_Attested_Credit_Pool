@@ -7,6 +7,10 @@
  * A fresh payout token account is created inside the same transaction, so a request that fails costs
  * the relayer nothing.
  *
+ * Draw and loan note are two transactions. So that no loan stays without its note (SPEC-v2 REQ-194), the
+ * reviewed note is written to a journal file before the draw is sent, and a loop posts the note of any loan
+ * that exists without one (at start and every 5 s).
+ *
  *   npx tsx scripts/v2/relayer.ts serve [--port 8787]    HTTP for the web UI (POST /draw, /withdraw)
  *
  * Env: POOL_ID, MINT (else the demo state), RPC_URL, RELAYER_MIN_FEE (base units, default 0.1 USDC),
@@ -15,12 +19,46 @@
  */
 import { PublicKey, Ed25519Program, Keypair } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction } from "@solana/spl-token";
+import * as fs from "fs";
 import * as http from "http";
-import { actor, ata, connect, cuIx, Ctx, decrypt, ixDraw, ixPostNote, ixWithdraw, loadState, pdas, Proof, send, WithdrawReq, fromHex, toHex, zk } from "./lib";
+import * as path from "path";
+import { actor, ata, connect, cuIx, Ctx, decrypt, DIR, ixDraw, ixPostNote, ixWithdraw, loadState, pdas, Proof, send, WithdrawReq, fromHex, toHex, zk } from "./lib";
 
 export const MIN_FEE = BigInt(process.env.RELAYER_MIN_FEE ?? "100000"); // 0.1 USDC
 export const MIN_RATE_BPS = Number(process.env.RELAYER_MIN_RATE_BPS ?? "100");
 const ORIGINS = (process.env.RELAYER_ORIGINS ?? "http://127.0.0.1:8080,http://localhost:8080").split(",");
+
+const NOTE_TTL_MS = 2 * 60_000; // a draw whose blockhash is this old can no longer land
+const NOTE_LOOP_MS = 5_000;
+const BUSY = new Set<string>(); // journal entries a request or a loop round is working on (this process)
+
+const MAX_NOTE_LEN = 256; // the program's limit for post_loan_note (constants.rs MAX_NOTE_LEN)
+type JournalEntry = { note: string; at: number; postSig?: string };
+const unknownSig = (e: any) => /status unknown, check ([1-9A-HJ-NP-Za-km-z]{80,90})/.exec(String(e?.message ?? e))?.[1];
+
+/** REQ-194: reviewed loan notes waiting to be posted, `{ "<0x loan commitment>": { note, at, postSig? } }`, one
+ *  file per pool. `postSig` is a note post whose answer was lost. */
+export class NoteJournal {
+  constructor(readonly file: string) {}
+  read(): Record<string, JournalEntry> {
+    let text: string;
+    try { text = fs.readFileSync(this.file, "utf8"); } catch { return {}; }
+    try { const j = JSON.parse(text); if (j && typeof j === "object" && !Array.isArray(j)) return j; } catch {}
+    // Never overwrite a journal we cannot read: keep it aside for a person to look at.
+    const aside = `${this.file}.bad-${Date.now()}`;
+    try { fs.renameSync(this.file, aside); } catch {}
+    console.log(`  journal: ${this.file} could not be read; moved to ${aside}`);
+    return {};
+  }
+  private write(j: object) {
+    const tmp = `${this.file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(j, null, 1), { mode: 0o600 });
+    fs.renameSync(tmp, this.file);
+  }
+  add(loanCommitment: Uint8Array, note: Uint8Array) { const j = this.read(); j[toHex(loanCommitment)] = { note: toHex(note), at: Date.now() }; this.write(j); }
+  remove(key: string) { const j = this.read(); if (key in j) { delete j[key]; this.write(j); } }
+  markPost(key: string, sig: string) { const j = this.read(); if (j[key]) { j[key].postSig = sig; this.write(j); } }
+}
 
 export type DrawRequest = {
   proof: Proof; amount: bigint; loanCommitment: Uint8Array; attCommitment: Uint8Array;
@@ -34,6 +72,41 @@ export class Relayer {
   }
   get P() { return pdas(this.ctx.program.programId, this.admin, this.poolId, this.mint); }
   get feeAccount() { return ata(this.mint, this.key.publicKey); }
+  get journal() { return new NoteJournal(path.join(DIR, `relayer-notes-${this.P.pool.toBase58()}.json`)); }
+
+  /**
+   * One journal round (REQ-194): post the note of each loan that exists without one; drop an entry when its
+   * loan's note is posted, when no loan exists 2 minutes after it was written, or when it is malformed.
+   * `live` is checked right before a post, so a stopped server sends nothing more.
+   */
+  async flushNotes(live: () => boolean = () => true) {
+    const j = this.journal;
+    for (const [key, e] of Object.entries(j.read())) {
+      const busy = `${j.file}|${key}`;
+      if (BUSY.has(busy)) continue;
+      if (!/^0x[0-9a-f]{64}$/.test(key) || typeof e?.note !== "string" || !/^0x([0-9a-f]{2}){1,256}$/.test(e.note) || !Number.isFinite(e?.at)) {
+        console.log(`  journal: dropped a malformed entry ${String(key).slice(0, 12)}.. (it cannot be posted)`);
+        j.remove(key); continue;
+      }
+      BUSY.add(busy);
+      try {
+        const loan = await (this.ctx.program.account as any).loanRecord.fetchNullable(this.P.loan(fromHex(key)), "confirmed");
+        if (loan?.notePosted) { j.remove(key); continue; }
+        if (!loan) { if (Date.now() - e.at > NOTE_TTL_MS) j.remove(key); continue; }
+        // An earlier post whose answer was lost: if the cluster knows it, wait for it instead of sending again.
+        if (e.postSig) {
+          const st = (await this.ctx.connection.getSignatureStatuses([e.postSig], { searchTransactionHistory: true })).value[0];
+          if (st && !st.err) continue;
+        }
+        if (!live()) return;
+        try { await this.postNote(fromHex(key), fromHex(e.note)); }
+        catch (err) { const sig = unknownSig(err); if (sig) j.markPost(key, sig); throw err; }
+        j.remove(key);
+      } catch (err: any) {
+        console.log(`  journal: the note of loan ${key.slice(0, 12)}.. is not posted yet (${String(err?.message ?? err).split("\n")[0].slice(0, 160)})`);
+      } finally { BUSY.delete(busy); }
+    }
+  }
 
   /** Creates the token account of a fresh owner (paid by the relayer), if it does not exist. */
   async ensureAta(owner: PublicKey): Promise<PublicKey> {
@@ -64,6 +137,7 @@ export class Relayer {
    * attestation commitment) and meet the rate policy. Throws on any mismatch.
    */
   async checkLoanNote(r: DrawRequest, note: Uint8Array, viewingSecret: Uint8Array) {
+    if (note.length > MAX_NOTE_LEN) throw new Error(`the encrypted loan note is ${note.length} bytes; the program takes at most ${MAX_NOTE_LEN}`);
     await zk.initPoseidon();
     const pt: any = decrypt(viewingSecret, note);
     if (!pt || pt.kind !== "loan") throw new Error("the loan note does not open with the pool's viewing key");
@@ -128,9 +202,30 @@ export function serve(rel: Relayer, port: number, viewingSecret: Uint8Array) {
         if (!j.encryptedNote) throw new Error("a draw needs its encrypted loan note (the fund reviews it before signing)");
         const d = parseDraw(j), note = b(j.encryptedNote);
         await rel.checkLoanNote(d, note, viewingSecret);
-        const out = await rel.draw(d);
-        await rel.postNote(d.loanCommitment, note);
-        return reply(200, out);
+        // REQ-194: journal the reviewed note before the draw can land; the loop posts it if this request cannot.
+        const journal = rel.journal, key = toHex(d.loanCommitment), busy = `${journal.file}|${key}`;
+        // A second request for the same loan must not touch the entry of the first (it may hold the only copy
+        // of a landed loan's note).
+        if (BUSY.has(busy) || journal.read()[key]) throw new Error("this loan was already sent: it is being drawn, or it landed and its note is pending; check the earlier answer before sending it again");
+        BUSY.add(busy);
+        try {
+          journal.add(d.loanCommitment, note);
+          let out;
+          try { out = await rel.draw(d); }
+          catch (e: any) { if (!/status unknown/.test(String(e?.message))) journal.remove(key); throw e; }
+          try { await rel.postNote(d.loanCommitment, note); }
+          catch (e: any) {
+            const sig = unknownSig(e);
+            if (sig) journal.markPost(key, sig);
+            console.log(`  the draw landed; its loan note will be posted by the journal loop (${String(e?.message ?? e).slice(0, 160)})`);
+            return reply(200, { ...out, notePending: true });
+          }
+          try { journal.remove(key); } catch (e: any) { console.log(`  journal: posted, but the entry could not be removed (${e?.message}); the loop will drop it`); }
+          return reply(200, out);
+        } finally {
+          // Leave the entry to the loop a little later, so a client sees its answer before any retry is sent.
+          setTimeout(() => BUSY.delete(busy), 2_000).unref();
+        }
       }
       reply(404, { error: "not found" });
     } catch (e: any) {
@@ -142,6 +237,16 @@ export function serve(rel: Relayer, port: number, viewingSecret: Uint8Array) {
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
   server.listen(port, "127.0.0.1", () => console.log(`relayer ${rel.key.publicKey.toBase58()} on http://127.0.0.1:${port}`));
+  // REQ-194: the journal loop, at start and every 5 s; closing the server stops it.
+  let stopped = false, round: Promise<void> | null = null;
+  const tick = () => { if (!stopped && !round) round = rel.flushNotes(() => !stopped).catch(() => {}).finally(() => { round = null; }); };
+  const timer = setInterval(tick, NOTE_LOOP_MS);
+  timer.unref();
+  tick();
+  // Stop at close() itself: the "close" event waits for kept-alive sockets (up to 65 s).
+  const close = server.close.bind(server);
+  server.close = ((cb?: (err?: Error) => void) => { stopped = true; clearInterval(timer); return close(cb); }) as typeof server.close;
+  return server;
 }
 
 if (require.main === module) {
