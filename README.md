@@ -6,6 +6,17 @@ A USDC lending pool on Solana for a private credit fund. Investors fund loans to
 Turbin3 Builders Cohort Q4 2026 capstone (Team World Labs: Muhammad Abdullah, `wali-hu`).
 Anchor 1.1.2, devnet only, no mainnet deployment.
 
+**Capstone submission at a glance**
+
+| Requirement | Where |
+|---|---|
+| Program deployed to devnet | Program ID [`EXB4gXKedBYu7UKvYvifdq4K9fARbeZyALroQUdUftjJ`](https://explorer.solana.com/address/EXB4gXKedBYu7UKvYvifdq4K9fARbeZyALroQUdUftjJ?cluster=devnet), demo pool [`EBaYfh6h...DWae6`](https://explorer.solana.com/address/EBaYfh6hCCevyYJ38vp3Epgp8cDoJ2RR7nQ9y4vDWae6?cluster=devnet) ([Devnet](#devnet)) |
+| Tests passing on devnet, with a screenshot | `npm run test:devnet -- --pool 2`: 14 passed, 0 failed ([Tests on devnet](#tests-on-devnet)) |
+| Full test suite | 64 program tests, 13 circuit tests, browser and relayer suites ([Tests (v2)](#tests-v2)) |
+| Specification | [docs/SPEC-v2.md](docs/SPEC-v2.md): 81 requirements, each with must-succeed and must-fail cases |
+| Architecture diagram | [Architecture (v2)](#architecture-v2) |
+| Demo | `npm run demo`, then the web page ([Demo (v2)](#demo-v2)); run of show in [DEMO_DAY.md](DEMO_DAY.md) |
+
 There are two versions in this repository:
 
 - **v2, Private Credit Pool** (`programs/private_credit_pool`, this section): the same lending flow, but nobody
